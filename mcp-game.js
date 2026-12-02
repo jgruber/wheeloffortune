@@ -237,12 +237,12 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Get full room state',
       description: 'Returns the current gameplay state for one room — board, scores, whose turn, pending solve, etc.',
-      inputSchema: { room: z.string().describe('Room code, e.g. WHEEL'), passphrase: z.string().optional() },
+      inputSchema: { room: z.string().describe('Room code, e.g. WHEEL'), passphrase: z.string() },
     },
     async ({ room, passphrase }) => {
       const code = sanitizeCode(room);
       const r = rooms.get(code);
-      if (!r) return errResult('Room not found', { room: code });
+      if (!r) return errResult('room_not_found', { room: code });
       const _r = await runLoopback(port, code, { role: 'host', passphrase }, async (api) => {
         await api.waitForState(() => true, 500);
       });
@@ -255,14 +255,18 @@ function mountMcp(app, { port, rooms }) {
     'list_puzzles',
     {
       title: 'List puzzles in the active set',
-      description: 'Returns every puzzle id/category/text in the active puzzle set (puzzles available to load).',
-      inputSchema: {},
+      description: 'Returns every puzzle id/category/text in the active puzzle set (puzzles available to load). Requires the passphrase of any existing room — puzzle sets are server-wide, but the agent must be authenticated to a room to read them.',
+      inputSchema: { room: z.string(), passphrase: z.string() },
     },
-    async () => {
-      const { extra } = await runLoopback(port, 'WHEEL', { role: 'designer' }, async (api) => {
+    async ({ room, passphrase }) => {
+      const code = sanitizeCode(room);
+      const _r = await runLoopback(port, code, { role: 'designer', passphrase }, async (api) => {
         const res = await api.request('designer:list', null);
         return res || {};
       });
+      if (_r.joinError === 'passphrase_required') return errResult('passphrase_required', { room: code });
+      if (_r.joinError === 'room_not_found') return errResult('room_not_found', { room: code });
+      const extra = _r.extra || {};
       return textResult({ puzzles: extra.puzzles || [], sets: extra.sets || [], activeSetId: extra.activeSetId || null });
     }
   );
@@ -271,14 +275,18 @@ function mountMcp(app, { port, rooms }) {
     'list_puzzle_sets',
     {
       title: 'List all puzzle sets',
-      description: 'Returns every puzzle set with id, name, puzzle count, and which one is currently active.',
-      inputSchema: {},
+      description: 'Returns every puzzle set with id, name, puzzle count, and which one is currently active. Requires room passphrase to authenticate the agent.',
+      inputSchema: { room: z.string(), passphrase: z.string() },
     },
-    async () => {
-      const { extra } = await runLoopback(port, 'WHEEL', { role: 'designer' }, async (api) => {
+    async ({ room, passphrase }) => {
+      const code = sanitizeCode(room);
+      const _r = await runLoopback(port, code, { role: 'designer', passphrase }, async (api) => {
         const res = await api.request('designer:listSets', null);
         return res || {};
       });
+      if (_r.joinError === 'passphrase_required') return errResult('passphrase_required', { room: code });
+      if (_r.joinError === 'room_not_found') return errResult('room_not_found', { room: code });
+      const extra = _r.extra || {};
       return textResult({ sets: extra.sets || [], activeSetId: extra.activeSetId || null });
     }
   );
@@ -287,14 +295,18 @@ function mountMcp(app, { port, rooms }) {
     'preview_puzzle_layout',
     {
       title: 'Preview how puzzle text lays out on the 12/14/14/12 board',
-      description: 'Returns the row-by-row grid layout the server would produce for the given text, or an error if the text does not fit.',
-      inputSchema: { text: z.string().describe('The puzzle answer text') },
+      description: 'Returns the row-by-row grid layout the server would produce for the given text, or an error if the text does not fit. Requires room passphrase to authenticate the agent.',
+      inputSchema: { room: z.string(), passphrase: z.string(), text: z.string().describe('The puzzle answer text') },
     },
-    async ({ text }) => {
-      const { extra } = await runLoopback(port, 'WHEEL', { role: 'designer' }, async (api) => {
+    async ({ room, passphrase, text }) => {
+      const code = sanitizeCode(room);
+      const _r = await runLoopback(port, code, { role: 'designer', passphrase }, async (api) => {
         const res = await api.request('designer:preview', { text });
         return res || {};
       });
+      if (_r.joinError === 'passphrase_required') return errResult('passphrase_required', { room: code });
+      if (_r.joinError === 'room_not_found') return errResult('room_not_found', { room: code });
+      const extra = _r.extra || {};
       if (!extra.ok) return errResult(extra.error || 'layout failed');
       const rows = (extra.cache || []).map((row) => row.map((c) => (c == null ? ' ' : c)).join(''));
       return textResult({ ok: true, rows });
@@ -308,14 +320,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Set how many player slots the room has',
       description: 'Sets the number of player slots (2-4). Existing names are preserved for slots that still exist.',
-      inputSchema: { room: z.string(), passphrase: z.string().optional(), numPlayers: z.number().int().min(2).max(4) },
+      inputSchema: { room: z.string(), passphrase: z.string(), numPlayers: z.number().int().min(2).max(4) },
     },
     async ({ room, passphrase, numPlayers }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'host', passphrase }, async (api) => {
         api.emit('host:setPlayers', { numPlayers });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -325,14 +337,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Set total rounds for the room',
       description: 'Sets how many regular rounds to play (1-10). A winner is declared when this many rounds are solved, or when host_end_game is called.',
-      inputSchema: { room: z.string(), passphrase: z.string().optional(), totalRounds: z.number().int().min(1).max(10) },
+      inputSchema: { room: z.string(), passphrase: z.string(), totalRounds: z.number().int().min(1).max(10) },
     },
     async ({ room, passphrase, totalRounds }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'host', passphrase }, async (api) => {
         api.emit('host:setRounds', { totalRounds });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -342,14 +354,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Load a puzzle into the room',
       description: 'Loads the puzzle with the given id from the currently active puzzle set. Starts the playing phase if currently in lobby/over.',
-      inputSchema: { room: z.string(), passphrase: z.string().optional(), puzzleId: z.string() },
+      inputSchema: { room: z.string(), passphrase: z.string(), puzzleId: z.string() },
     },
     async ({ room, passphrase, puzzleId }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'host', passphrase }, async (api) => {
         api.emit('host:loadPuzzle', { puzzleId });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -359,14 +371,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Manually set the active player slot',
       description: 'Changes whose turn it is to spin/guess. slot is 0-indexed.',
-      inputSchema: { room: z.string(), passphrase: z.string().optional(), slot: z.number().int().min(0).max(3) },
+      inputSchema: { room: z.string(), passphrase: z.string(), slot: z.number().int().min(0).max(3) },
     },
     async ({ room, passphrase, slot }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'host', passphrase }, async (api) => {
         api.emit('host:setActive', { slot });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -376,14 +388,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Pass the turn to the next player',
       description: 'Advances to the next active slot. Also clears the current spin value.',
-      inputSchema: { room: z.string(), passphrase: z.string().optional().describe("Room passphrase, required if the room is locked") },
+      inputSchema: { room: z.string(), passphrase: z.string().describe("Room passphrase") },
     },
     async ({ room, passphrase }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'host', passphrase }, async (api) => {
         api.emit('host:nextTurn');
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -393,14 +405,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Judge the pending solve attempt',
       description: 'Marks the pending solve correct (reveals puzzle, awards round score, advances round) or wrong (turn passes).',
-      inputSchema: { room: z.string(), passphrase: z.string().optional(), outcome: z.enum(['correct', 'wrong']) },
+      inputSchema: { room: z.string(), passphrase: z.string(), outcome: z.enum(['correct', 'wrong']) },
     },
     async ({ room, passphrase, outcome }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'host', passphrase, waitMs: 300 }, async (api) => {
         api.emit('host:judge', { outcome });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -410,14 +422,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Reset the room to a fresh lobby',
       description: 'Clears scores, puzzle, winner, round; players stay but go back to the lobby waiting state.',
-      inputSchema: { room: z.string(), passphrase: z.string().optional().describe("Room passphrase, required if the room is locked") },
+      inputSchema: { room: z.string(), passphrase: z.string().describe("Room passphrase") },
     },
     async ({ room, passphrase }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'host', passphrase }, async (api) => {
         api.emit('host:resetGame');
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -427,14 +439,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'End the game now and declare the leader the winner',
       description: 'Picks the player with the highest totalScore as winner (lowest-slot tiebreak) and moves the room to the "over" phase.',
-      inputSchema: { room: z.string(), passphrase: z.string().optional().describe("Room passphrase, required if the room is locked") },
+      inputSchema: { room: z.string(), passphrase: z.string().describe("Room passphrase") },
     },
     async ({ room, passphrase }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'host', passphrase }, async (api) => {
         api.emit('host:endGame');
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -446,7 +458,7 @@ function mountMcp(app, { port, rooms }) {
       description: 'Sets (or clears, with empty string) the passphrase needed to join this room. The default room (WHEEL) cannot be locked. After setting a passphrase, all other room-taking tools must supply it as the `passphrase` argument.',
       inputSchema: {
         room: z.string(),
-        passphrase: z.string().optional().describe('Current passphrase (required to authenticate the lock change if the room is already locked)'),
+        passphrase: z.string().describe('Current passphrase (required to authenticate the lock change if the room is already locked)'),
         newPassphrase: z.string().describe('The new passphrase (empty string to unlock).'),
       },
     },
@@ -478,7 +490,7 @@ function mountMcp(app, { port, rooms }) {
       const _r = await runLoopback(port, code, { role: 'host', passphrase }, async (api) => {
         api.emit('host:adjust', { slot, field, delta });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -502,7 +514,7 @@ function mountMcp(app, { port, rooms }) {
       const _r = await runLoopback(port, code, { role: 'player', passphrase, slot }, async (api) => {
         api.emit('player:setName', { slot, name, ready: ready !== false });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -512,14 +524,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Spin the wheel',
       description: 'Spins the wheel for the active player. Blocks for ~4.5s (full wheel animation) so the returned state reflects the landed value (number / BANKRUPT / LOSE_TURN).',
-      inputSchema: { room: z.string(), passphrase: z.string().optional(), slot: z.number().int().min(0).max(3) },
+      inputSchema: { room: z.string(), passphrase: z.string(), slot: z.number().int().min(0).max(3) },
     },
     async ({ room, passphrase, slot }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'player', passphrase, slot, waitMs: 4500 }, async (api) => {
         api.emit('player:spin', { slot });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -529,14 +541,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Guess a consonant',
       description: 'Submits a consonant guess for the active player. Requires a spun money value. Caller must be the active slot.',
-      inputSchema: { room: z.string(), passphrase: z.string().optional(), slot: z.number().int().min(0).max(3), letter: z.string().length(1) },
+      inputSchema: { room: z.string(), passphrase: z.string(), slot: z.number().int().min(0).max(3), letter: z.string().length(1) },
     },
     async ({ room, passphrase, slot, letter }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'player', passphrase, slot }, async (api) => {
         api.emit('player:guessLetter', { slot, letter });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -546,14 +558,14 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Buy a vowel',
       description: 'Spends the configured vowel cost (default $250) from round score and reveals that vowel in the puzzle. Caller must be the active slot.',
-      inputSchema: { room: z.string(), passphrase: z.string().optional(), slot: z.number().int().min(0).max(3), letter: z.enum(['A', 'E', 'I', 'O', 'U']) },
+      inputSchema: { room: z.string(), passphrase: z.string(), slot: z.number().int().min(0).max(3), letter: z.enum(['A', 'E', 'I', 'O', 'U']) },
     },
     async ({ room, passphrase, slot, letter }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'player', passphrase, slot }, async (api) => {
         api.emit('player:buyVowel', { slot, letter });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
@@ -563,33 +575,45 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Attempt to solve the puzzle',
       description: 'Submits a solve attempt. Any slot can attempt (not only the active one). After this, the host must call host_judge_solve to resolve it.',
-      inputSchema: { room: z.string(), passphrase: z.string().optional(), slot: z.number().int().min(0).max(3), text: z.string().max(80) },
+      inputSchema: { room: z.string(), passphrase: z.string(), slot: z.number().int().min(0).max(3), text: z.string().max(80) },
     },
     async ({ room, passphrase, slot, text }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'player', passphrase, slot }, async (api) => {
         api.emit('player:solve', { slot, text });
       });
-      if (_r.joinError === "passphrase_required") return errResult("passphrase_required", { room: code });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
         return textResult(summarizeState(_r.state));
     }
   );
 
   // ---- Puzzle design ----
 
+  // Puzzle sets and puzzles are server-wide (shared by every room), but the
+  // agent must authenticate against a room to touch them. Pass any existing
+  // room + its passphrase.
+  async function designerAction(room, passphrase, requestFn) {
+    const code = sanitizeCode(room);
+    const _r = await runLoopback(port, code, { role: 'designer', passphrase }, requestFn);
+    if (_r.joinError === 'passphrase_required') return { err: errResult('passphrase_required', { room: code }) };
+    if (_r.joinError === 'room_not_found') return { err: errResult('room_not_found', { room: code }) };
+    return { extra: _r.extra || {} };
+  }
+
   mcp.registerTool(
     'create_puzzle_set',
     {
       title: 'Create a new puzzle set',
       description: 'Creates an empty puzzle set with the given display name and makes it the active set. Subsequent save_puzzle/delete_puzzle calls operate on it.',
-      inputSchema: { name: z.string().min(1).max(40) },
+      inputSchema: { room: z.string(), passphrase: z.string(), name: z.string().min(1).max(40) },
     },
-    async ({ name }) => {
-      const { extra } = await runLoopback(port, 'WHEEL', { role: 'designer' }, async (api) => {
-        return (await api.request('designer:createSet', { name })) || {};
-      });
-      if (!extra.ok) return errResult(extra.error || 'create_puzzle_set failed');
-      return textResult({ ok: true, sets: extra.sets, activeSetId: extra.activeSetId });
+    async ({ room, passphrase, name }) => {
+      const r = await designerAction(room, passphrase, async (api) =>
+        (await api.request('designer:createSet', { name })) || {}
+      );
+      if (r.err) return r.err;
+      if (!r.extra.ok) return errResult(r.extra.error || 'create_puzzle_set failed');
+      return textResult({ ok: true, sets: r.extra.sets, activeSetId: r.extra.activeSetId });
     }
   );
 
@@ -598,14 +622,15 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Make a puzzle set the active set',
       description: 'Sets which puzzle set every room on this server draws from. Host load_puzzle will then load from this set.',
-      inputSchema: { setId: z.string() },
+      inputSchema: { room: z.string(), passphrase: z.string(), setId: z.string() },
     },
-    async ({ setId }) => {
-      const { extra } = await runLoopback(port, 'WHEEL', { role: 'designer' }, async (api) => {
-        return (await api.request('designer:loadSet', { setId })) || {};
-      });
-      if (!extra.ok) return errResult(extra.error || 'switch_puzzle_set failed');
-      return textResult({ ok: true, sets: extra.sets, activeSetId: extra.activeSetId, puzzles: extra.puzzles });
+    async ({ room, passphrase, setId }) => {
+      const r = await designerAction(room, passphrase, async (api) =>
+        (await api.request('designer:loadSet', { setId })) || {}
+      );
+      if (r.err) return r.err;
+      if (!r.extra.ok) return errResult(r.extra.error || 'switch_puzzle_set failed');
+      return textResult({ ok: true, sets: r.extra.sets, activeSetId: r.extra.activeSetId, puzzles: r.extra.puzzles });
     }
   );
 
@@ -614,14 +639,15 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Delete a puzzle set',
       description: 'Permanently removes a puzzle set and all its puzzles. Refused if it is the only remaining set.',
-      inputSchema: { setId: z.string() },
+      inputSchema: { room: z.string(), passphrase: z.string(), setId: z.string() },
     },
-    async ({ setId }) => {
-      const { extra } = await runLoopback(port, 'WHEEL', { role: 'designer' }, async (api) => {
-        return (await api.request('designer:deleteSet', { setId })) || {};
-      });
-      if (!extra.ok) return errResult(extra.error || 'delete_puzzle_set failed');
-      return textResult({ ok: true, sets: extra.sets, activeSetId: extra.activeSetId });
+    async ({ room, passphrase, setId }) => {
+      const r = await designerAction(room, passphrase, async (api) =>
+        (await api.request('designer:deleteSet', { setId })) || {}
+      );
+      if (r.err) return r.err;
+      if (!r.extra.ok) return errResult(r.extra.error || 'delete_puzzle_set failed');
+      return textResult({ ok: true, sets: r.extra.sets, activeSetId: r.extra.activeSetId });
     }
   );
 
@@ -631,17 +657,20 @@ function mountMcp(app, { port, rooms }) {
       title: 'Create or update a puzzle in the active set',
       description: 'Adds a new puzzle (id omitted) or updates an existing one (id given) in the currently active puzzle set. Text must fit the 12/14/14/12 board — use preview_puzzle_layout first if unsure.',
       inputSchema: {
+        room: z.string(),
+        passphrase: z.string(),
         text: z.string().min(1),
         category: z.string().optional(),
         id: z.string().optional().describe('Omit to create a new puzzle; include the id of an existing puzzle to update it in place.'),
       },
     },
-    async ({ text, category, id }) => {
-      const { extra } = await runLoopback(port, 'WHEEL', { role: 'designer' }, async (api) => {
-        return (await api.request('designer:save', { id, text, category })) || {};
-      });
-      if (!extra.ok) return errResult(extra.error || 'save_puzzle failed');
-      return textResult({ ok: true, puzzles: extra.puzzles, activeSetId: extra.activeSetId });
+    async ({ room, passphrase, text, category, id }) => {
+      const r = await designerAction(room, passphrase, async (api) =>
+        (await api.request('designer:save', { id, text, category })) || {}
+      );
+      if (r.err) return r.err;
+      if (!r.extra.ok) return errResult(r.extra.error || 'save_puzzle failed');
+      return textResult({ ok: true, puzzles: r.extra.puzzles, activeSetId: r.extra.activeSetId });
     }
   );
 
@@ -650,14 +679,34 @@ function mountMcp(app, { port, rooms }) {
     {
       title: 'Delete a puzzle from the active set',
       description: 'Permanently removes the puzzle with the given id from the currently active puzzle set.',
-      inputSchema: { id: z.string() },
+      inputSchema: { room: z.string(), passphrase: z.string(), id: z.string() },
     },
-    async ({ id }) => {
-      const { extra } = await runLoopback(port, 'WHEEL', { role: 'designer' }, async (api) => {
-        return (await api.request('designer:delete', { id })) || {};
+    async ({ room, passphrase, id }) => {
+      const r = await designerAction(room, passphrase, async (api) =>
+        (await api.request('designer:delete', { id })) || {}
+      );
+      if (r.err) return r.err;
+      if (!r.extra.ok) return errResult(r.extra.error || 'delete_puzzle failed');
+      return textResult({ ok: true, puzzles: r.extra.puzzles, activeSetId: r.extra.activeSetId });
+    }
+  );
+
+  mcp.registerTool(
+    'delete_room',
+    {
+      title: 'Delete a room',
+      description: 'Permanently deletes a room. Everyone in it is disconnected. The default room (WHEEL) cannot be deleted. Requires the room passphrase.',
+      inputSchema: { room: z.string(), passphrase: z.string() },
+    },
+    async ({ room, passphrase }) => {
+      const code = sanitizeCode(room);
+      const _r = await runLoopback(port, code, { role: 'host', passphrase }, async (api) => {
+        return await api.request('host:deleteRoom', null);
       });
-      if (!extra.ok) return errResult(extra.error || 'delete_puzzle failed');
-      return textResult({ ok: true, puzzles: extra.puzzles, activeSetId: extra.activeSetId });
+      if (_r.joinError === 'passphrase_required') return errResult('passphrase_required', { room: code });
+      if (_r.joinError === 'room_not_found') return errResult('room_not_found', { room: code });
+      if (_r.extra && _r.extra.ok === false) return errResult(_r.extra.error || 'delete failed');
+      return textResult({ ok: true, room: code });
     }
   );
 

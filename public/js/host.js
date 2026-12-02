@@ -9,6 +9,8 @@
   const $curTotalRounds = document.getElementById('curTotalRounds');
   const $resetGame = document.getElementById('resetGame');
   const $endGame = document.getElementById('endGame');
+  const $deleteRoom = document.getElementById('deleteRoom');
+  if (WOF.room === 'WHEEL') $deleteRoom.hidden = true;
   const $roomPassphrase = document.getElementById('roomPassphrase');
   const $setPassphrase = document.getElementById('setPassphrase');
   const $passLockStatus = document.getElementById('passLockStatus');
@@ -52,6 +54,21 @@
     if (confirm('End the game now? The current leader is declared the winner.')) {
       socket.emit('host:endGame');
     }
+  });
+  $deleteRoom.addEventListener('click', () => {
+    const code = WOF.room;
+    if (!confirm(`Delete room "${code}"? Everyone in it will be disconnected and the room will be gone.`)) return;
+    socket.emit('host:deleteRoom', null, (res) => {
+      if (!res || res.ok === false) {
+        alert((res && res.error === 'cannot_delete_default_room')
+          ? 'The default room cannot be deleted.'
+          : `Could not delete: ${(res && res.error) || 'unknown error'}`);
+        return;
+      }
+      try { localStorage.removeItem('wof:pass:' + code); } catch (_) {}
+      try { if (localStorage.getItem('wof:lastRoom') === code) localStorage.removeItem('wof:lastRoom'); } catch (_) {}
+      window.location.href = '/';
+    });
   });
   $setPassphrase.addEventListener('click', () => {
     const val = $roomPassphrase.value.trim();

@@ -3,8 +3,8 @@
   const STORAGE_KEY = 'wof:lastRoom';
 
   const $roomInput = document.getElementById('roomInput');
-  const $passphraseInput = document.getElementById('passphraseInput');
-  const $roomForm = document.getElementById('roomForm');
+  const $passphraseInput = document.getElementById('joinSecret');
+  const $roomFormSubmit = document.getElementById('roomFormSubmit');
   const $activeDisplay = document.getElementById('activeRoomDisplay');
   const $roomList = document.getElementById('roomList');
   const $refresh = document.getElementById('refreshRooms');
@@ -57,17 +57,61 @@
     });
   }
 
-  $roomForm.addEventListener('submit', (e) => {
-    e.preventDefault();
+  async function handleRoomFormSubmit() {
     const room = sanitize($roomInput.value);
     if (!room) return;
     const pass = $passphraseInput.value;
+
+    // Does the room already exist on the server? If not, this submit is a
+    // "create room" request — humans only, via POST /api/rooms. Rooms are no
+    // longer created implicitly on first join.
+    let exists = false;
+    try {
+      const r = await fetch('/api/rooms');
+      const j = await r.json();
+      exists = (j.rooms || []).some((row) => row.code === room);
+    } catch (_) {}
+
+    if (!exists) {
+      if (!pass) {
+        alert(`Room "${room}" doesn't exist yet. Enter a passphrase to create it.`);
+        $passphraseInput.focus();
+        return;
+      }
+      try {
+        const r = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: room, passphrase: pass }),
+        });
+        const j = await r.json();
+        if (!j.ok) {
+          alert(`Could not create room: ${j.error || 'unknown error'}`);
+          return;
+        }
+      } catch (err) {
+        alert(`Could not create room: ${err.message}`);
+        return;
+      }
+    }
+
     if (pass) {
       try { localStorage.setItem('wof:pass:' + room, pass); } catch (_) {}
     }
     setActiveRoom(room);
     $passphraseInput.value = '';
-  });
+    loadRooms();
+  }
+
+  $roomFormSubmit.addEventListener('click', handleRoomFormSubmit);
+  // Convenience: Enter in either field triggers the handler. We avoid using a
+  // <form>+submit event because that's what trips Chrome's "Save password?"
+  // prompt on the passphrase input.
+  for (const el of [$roomInput, $passphraseInput]) {
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); handleRoomFormSubmit(); }
+    });
+  }
 
   $refresh.addEventListener('click', loadRooms);
 

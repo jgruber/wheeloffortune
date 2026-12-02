@@ -17,18 +17,18 @@
         <span class="label">Active room:</span>
         <code id="activeRoomDisplay">WHEEL</code>
       </div>
-      <form id="roomForm" class="room-form">
+      <div id="roomForm" class="room-form" role="group" aria-label="Pick a room">
         <label>
           Room name
           <input id="roomInput" type="text" maxlength="24" placeholder="e.g. FRIDAY" autocomplete="off" />
         </label>
         <label>
           Passphrase
-          <input id="passphraseInput" type="text" maxlength="64" placeholder="(leave blank for default)" autocomplete="off" />
+          <input id="joinSecret" type="text" maxlength="64" placeholder="type to join or create" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" name="joinSecret" />
         </label>
-        <button type="submit" class="primary">Use this room</button>
-      </form>
-      <p class="hint" style="margin:-4px 0 10px">Every room needs a passphrase to join. Players who scan the QR code on the main board don't need to type it.</p>
+        <button id="roomFormSubmit" type="button" class="primary">Use this room</button>
+      </div>
+      <p class="hint" style="margin:-4px 0 10px">A new room name creates that room with the passphrase you type. Players who scan the QR code on the main board don't need to type it.</p>
       <div class="room-list-wrap">
         <div class="room-list-header">
           <span>Existing rooms</span>

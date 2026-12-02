@@ -267,6 +267,42 @@ app.get('/api/rooms', (req, res) => {
   res.json({ rooms: list });
 });
 
+function sanitizeCode(code) {
+  return String(code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+}
+
+// Create a new room. This is the ONLY way rooms come into existence outside
+// of the default-room bootstrap — joins no longer auto-create. A human (the
+// home-page form) must supply a non-empty passphrase; MCP agents cannot call
+// this endpoint on their own to spawn rooms, by design.
+app.post('/api/rooms', (req, res) => {
+  const code = sanitizeCode(req.body && req.body.code);
+  const passphrase = String((req.body && req.body.passphrase) || '').trim().slice(0, 64);
+  if (!code) return res.status(400).json({ ok: false, error: 'code_required' });
+  if (!passphrase) return res.status(400).json({ ok: false, error: 'passphrase_required' });
+  if (rooms.has(code)) return res.status(409).json({ ok: false, error: 'already_exists' });
+  const room = newRoom(code);
+  room.passphrase = passphrase;
+  res.json({ ok: true, code });
+});
+
+// Delete a room. Requires the room's current passphrase. The default room is
+// protected because it's the always-available fallback.
+app.delete('/api/rooms/:code', (req, res) => {
+  const code = sanitizeCode(req.params.code);
+  const passphrase = String((req.body && req.body.passphrase) || req.headers['x-passphrase'] || '');
+  if (!code) return res.status(400).json({ ok: false, error: 'code_required' });
+  if (code === DEFAULT_ROOM) return res.status(400).json({ ok: false, error: 'cannot_delete_default_room' });
+  const room = rooms.get(code);
+  if (!room) return res.status(404).json({ ok: false, error: 'not_found' });
+  if (room.passphrase !== passphrase) return res.status(403).json({ ok: false, error: 'passphrase_required' });
+  clearTurnTimer(room);
+  io.to(code).emit('room_deleted', { code });
+  io.in(code).disconnectSockets(true);
+  rooms.delete(code);
+  res.json({ ok: true });
+});
+
 const server = http.createServer(app);
 const io = new Server(server);
 
@@ -410,27 +446,47 @@ io.on('connection', (socket) => {
   socket.on('join', ({ code, role, slot, passphrase }, cb) => {
     const wanted = (code || DEFAULT_ROOM).toUpperCase();
     const supplied = String(passphrase || '');
-    // Existing room: must match its stored passphrase. New room: created with
-    // the caller's passphrase if they supplied one, otherwise the server-wide
-    // default, so the first joiner effectively sets it.
+    // No auto-create: rooms must be explicitly created by a human via the
+    // POST /api/rooms endpoint (home page form). The sole exception is the
+    // default room, which the server guarantees on boot.
     const existing = rooms.get(wanted);
-    if (existing) {
-      if (existing.passphrase !== supplied) {
-        if (cb) cb({ ok: false, error: 'passphrase_required', code: wanted });
-        return;
-      }
+    if (!existing) {
+      if (cb) cb({ ok: false, error: 'room_not_found', code: wanted });
+      return;
     }
-    const room = getRoom(wanted);
-    if (!existing && supplied) {
-      // First joiner is creating this room — adopt their passphrase.
-      room.passphrase = supplied;
+    if (existing.passphrase !== supplied) {
+      if (cb) cb({ ok: false, error: 'passphrase_required', code: wanted });
+      return;
     }
+    const room = existing;
     socket.join(room.code);
     socket.data.room = room.code;
     socket.data.role = role;
     socket.data.slot = typeof slot === 'number' ? slot : null;
     if (cb) cb({ ok: true, code: room.code });
     broadcast(room);
+  });
+
+  // A host that is already joined to a room can destroy it. Everyone in the
+  // room gets disconnected and the room is dropped from the server. The
+  // default room cannot be deleted — it's the always-available fallback.
+  socket.on('host:deleteRoom', (_, cb) => {
+    const code = socket.data.room;
+    if (!code) { if (cb) cb({ ok: false, error: 'not_joined' }); return; }
+    if (code === DEFAULT_ROOM) {
+      if (cb) cb({ ok: false, error: 'cannot_delete_default_room' });
+      return;
+    }
+    const room = rooms.get(code);
+    if (!room) { if (cb) cb({ ok: false, error: 'room_not_found' }); return; }
+    clearTurnTimer(room);
+    io.to(code).emit('room_deleted', { code });
+    rooms.delete(code);
+    // Acknowledge the deleter BEFORE we disconnect everyone — if we booted
+    // first, this socket would close before the ack flushed and the client's
+    // callback would never fire, so it wouldn't know to redirect.
+    if (cb) cb({ ok: true });
+    setTimeout(() => { io.in(code).disconnectSockets(true); }, 50);
   });
 
   // Host changes the room's passphrase. Every room has one, so an empty value

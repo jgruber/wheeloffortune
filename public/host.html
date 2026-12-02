@@ -30,10 +30,11 @@
         <span class="hint">Round <strong id="curRoundNum">1</strong> / <strong id="curTotalRounds">3</strong></span>
         <button id="endGame" class="danger">End game</button>
         <button id="resetGame" class="danger">Reset game</button>
+        <button id="deleteRoom" class="danger">Delete room</button>
       </div>
       <div class="row">
         <label style="flex:1">Change room passphrase:
-          <input id="roomPassphrase" type="text" maxlength="64" autocomplete="off" placeholder="new passphrase" />
+          <input id="roomPassphrase" type="text" maxlength="64" autocomplete="off" placeholder="new passphrase" data-lpignore="true" data-1p-ignore="true" data-form-type="other" name="roomSecret" />
         </label>
         <button id="setPassphrase" class="primary" type="button">Save</button>
         <span id="passLockStatus" class="hint"></span>
