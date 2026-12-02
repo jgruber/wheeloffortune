@@ -1,0 +1,10 @@
+node_modules/
+npm-debug.log
+.DS_Store
+
+# Original source material and unrelated sibling project — not part of this repo
+WheelofFortune6_3.pptm
+jeopardy/
+
+# Runtime data if running node locally (docker uses a named volume)
+/data/

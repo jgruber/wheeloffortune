@@ -1,0 +1,16 @@
+services:
+  wheel:
+    build: .
+    image: wheeloffortune:latest
+    container_name: wheeloffortune
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+    volumes:
+      # puzzles.json is persisted outside the container
+      - wheel_data:/app/data
+
+volumes:
+  wheel_data:

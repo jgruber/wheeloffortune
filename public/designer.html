@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Puzzle designer — Wheel of Fortune</title>
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/designer.css" />
+</head>
+<body class="designer">
+  <div class="topbar">
+    <div class="brand">Wheel of Fortune — Designer</div>
+    <div class="room">Room <code id="roomCode">WHEEL</code> · <a href="/" style="color:var(--dim)">home</a></div>
+  </div>
+  <main class="designer-main">
+    <section class="editor">
+      <h2 id="editTitle">New puzzle</h2>
+      <label>
+        Category
+        <input id="category" type="text" placeholder="PHRASE" />
+      </label>
+      <label>
+        Puzzle text
+        <textarea id="text" rows="2" placeholder="WHEEL OF FORTUNE"></textarea>
+      </label>
+      <div class="preview" id="preview"></div>
+      <p id="previewMsg" class="hint"></p>
+      <div class="editor-actions">
+        <button id="save" class="primary">Save</button>
+        <button id="clear" class="ghost">New</button>
+        <button id="delete" class="danger" hidden>Delete</button>
+      </div>
+    </section>
+    <section class="list">
+      <h2>All puzzles</h2>
+      <ul id="puzzles"></ul>
+    </section>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/client.js"></script>
+  <script src="/js/designer.js"></script>
+</body>
+</html>

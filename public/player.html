@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Player — Wheel of Fortune</title>
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/player.css" />
+</head>
+<body class="player">
+  <div class="topbar">
+    <div class="brand" id="brand">Player</div>
+    <div class="room">Room <code id="roomCode">WHEEL</code></div>
+  </div>
+
+  <main class="player-main">
+    <!-- Name entry (shown until ready) -->
+    <section id="nameEntry" class="card">
+      <h2>You are <span id="slotLabel"></span></h2>
+      <label>Your name
+        <input id="nameInput" type="text" placeholder="Type your name" autocomplete="off" />
+      </label>
+      <div class="row">
+        <button id="readyBtn" class="primary">Ready</button>
+        <button id="pickSlotBtn" class="ghost" hidden>Pick a different slot</button>
+      </div>
+      <p class="hint" id="readyStatus"></p>
+    </section>
+
+    <!-- Slot picker (if URL doesn't include slot) -->
+    <section id="slotPicker" class="card" hidden>
+      <h2>Pick a slot</h2>
+      <div class="row" id="slotButtons"></div>
+    </section>
+
+    <!-- Play panel -->
+    <section id="playPanel" class="card" hidden>
+      <div class="mini-status">
+        <div>Phase: <strong id="phaseLabel">—</strong></div>
+        <div>Your round: <strong>$<span id="myRound">0</span></strong></div>
+        <div>Your total: <strong>$<span id="myTotal">0</span></strong></div>
+      </div>
+      <div class="active-banner" id="activeBanner">Waiting for your turn…</div>
+
+      <div class="controls">
+        <button id="spinBtn" class="primary big" disabled>SPIN</button>
+        <div id="spunDisplay" class="spun">—</div>
+      </div>
+
+      <div class="letters" id="letters"></div>
+
+      <div class="row solve-row">
+        <input id="solveInput" type="text" placeholder="Try to solve the puzzle" autocomplete="off" />
+        <button id="solveBtn" class="good" disabled>Solve</button>
+      </div>
+
+      <!-- Lightning extras -->
+      <div class="lightning-ctrl" id="lightningCtrl" hidden>
+        <p class="hint">Lightning round: pick 3 consonants &amp; 1 vowel. Host will reveal; you have 10 seconds to solve.</p>
+        <div id="picksDisplay" class="picks"></div>
+        <button id="clearPickBtn" class="ghost">Remove last pick</button>
+      </div>
+    </section>
+
+    <!-- Puzzle mini-board (so the player can see progress on their phone) -->
+    <section id="miniBoardWrap" class="card" hidden>
+      <h3 id="miniCategory"></h3>
+      <div class="mini-board" id="miniBoard"></div>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/client.js"></script>
+  <script src="/js/player.js"></script>
+</body>
+</html>

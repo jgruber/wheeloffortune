@@ -1,0 +1,265 @@
+body.board main {
+  padding: 18px;
+  max-width: 1600px;
+  margin: 0 auto;
+}
+
+/* ---------- lobby ---------- */
+.lobby { text-align: center; padding: 24px; }
+.qr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 20px;
+  max-width: 1200px;
+  margin: 24px auto;
+}
+.qr-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  text-align: center;
+}
+.qr-card img {
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  margin: 0 auto 8px;
+  background: #fff;
+  border-radius: 8px;
+  padding: 8px;
+}
+.qr-card h3 { margin: 0 0 6px; color: var(--accent); }
+.qr-card .status { font-size: 0.9rem; color: var(--dim); }
+.qr-card .status.ready { color: var(--good); font-weight: 700; }
+.qr-card .status.joined { color: var(--accent); }
+
+/* ---------- board ---------- */
+.category {
+  text-align: center;
+  background: var(--accent);
+  color: #211a04;
+  font-family: Georgia, serif;
+  font-weight: 800;
+  font-size: clamp(1.4rem, 3vw, 2.4rem);
+  padding: 8px 20px;
+  border-radius: 10px;
+  letter-spacing: 2px;
+  margin: 8px auto 14px;
+  display: inline-block;
+}
+.play { text-align: center; }
+
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 4px;
+  padding: 18px;
+  background: var(--board-bg);
+  border: 2px solid rgba(0,0,0,0.6);
+  border-radius: 10px;
+  max-width: 1400px;
+  margin: 0 auto;
+  aspect-ratio: 14 / 4;
+}
+.cell {
+  background: var(--tile);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tile-text);
+  font-family: Georgia, serif;
+  font-weight: 800;
+  font-size: clamp(1.2rem, 3.5vw, 3rem);
+  transition: background 0.3s;
+}
+.cell.blank { background: rgba(0,0,0,0.3); }       /* non-playable tile */
+.cell.unrevealed { background: var(--tile); }      /* has letter but hidden */
+.cell.revealed { background: var(--tile-active); } /* revealed letter */
+.cell.punctuation { background: var(--tile-active); } /* punctuation always shown */
+.cell.hinted { background: var(--letter-highlight); color: var(--tile-active); }
+
+.last-letter {
+  margin: 14px auto;
+  font-size: 1.1rem;
+  color: var(--dim);
+  min-height: 2em;
+}
+.last-letter .letter {
+  display: inline-block;
+  min-width: 56px; text-align: center;
+  padding: 6px 12px;
+  background: var(--panel-solid);
+  border-radius: 6px;
+  margin: 0 6px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.last-letter.correct .letter { background: var(--good); color: #0b1912; }
+.last-letter.wrong .letter { background: var(--danger); }
+
+.status {
+  min-height: 2em;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+
+/* ---------- scores strip ---------- */
+.scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 18px auto;
+  max-width: 1400px;
+}
+.score-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  text-align: center;
+}
+.score-card.active { outline: 3px solid var(--accent); }
+.score-card .name { font-weight: 700; font-size: 1.1rem; }
+.score-card .round { font-size: 1.6rem; color: var(--accent); font-weight: 800; }
+.score-card .total { color: var(--dim); font-size: 0.9rem; }
+
+/* ---------- wheel overlay ---------- */
+.wheel-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+.wheel-wrap {
+  position: relative;
+  width: min(80vmin, 720px);
+  height: min(80vmin, 720px);
+}
+.wheel {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 8px solid #111;
+  box-shadow: 0 0 60px rgba(0,0,0,0.6);
+  transform: rotate(0deg);
+  transition: transform 4s cubic-bezier(0.17, 0.75, 0.2, 1);
+  overflow: hidden;
+}
+.wheel .wedge {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 50%, 50% 0%, 60% 0%);
+  transform-origin: 50% 50%;
+  display: flex;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.1rem;
+  text-shadow: 0 0 2px rgba(0,0,0,0.9);
+  font-family: Impact, sans-serif;
+}
+.wheel .wedge span {
+  margin-top: 16px;
+  transform: rotate(0deg); /* rotated to point outward later */
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.wheel-hub {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 16%; height: 16%;
+  background: radial-gradient(circle, #f3f4f6 0%, #9ca3af 60%, #4b5563 100%);
+  border-radius: 50%;
+  border: 3px solid #111;
+  z-index: 2;
+}
+.wheel-pointer {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 22px solid transparent;
+  border-right: 22px solid transparent;
+  border-top: 36px solid var(--accent);
+  z-index: 3;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.6));
+}
+.wheel-value {
+  position: absolute;
+  left: 50%;
+  bottom: -72px;
+  transform: translateX(-50%);
+  background: var(--accent);
+  color: #211a04;
+  font-size: 2rem;
+  font-weight: 900;
+  padding: 10px 24px;
+  border-radius: 10px;
+  opacity: 0;
+  transition: opacity 0.3s;
+  min-width: 180px;
+  text-align: center;
+}
+.wheel-value.show { opacity: 1; }
+
+/* ---------- lightning ---------- */
+.lightning {
+  background: var(--panel);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  padding: 18px;
+  margin: 18px auto;
+  max-width: 1200px;
+}
+.lightning-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.timer {
+  font-size: 4rem;
+  font-weight: 900;
+  color: var(--accent);
+  font-family: Impact, sans-serif;
+  min-width: 120px;
+  text-align: center;
+}
+.timer.warn { color: var(--danger); }
+.lightning-picks {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin: 12px 0;
+}
+.lightning-picks .tile {
+  background: var(--tile-active);
+  color: var(--tile-text);
+  font-weight: 800;
+  font-size: 2rem;
+  width: 64px;
+  height: 80px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: Georgia, serif;
+}
+.lightning-picks .tile.empty { background: var(--board-bg-2); color: var(--dim); }
+.lightning-picks .tile.vowel { outline: 2px solid var(--accent); }
+.lightning-solve {
+  text-align: center;
+  font-size: 1.4rem;
+  color: var(--fg);
+  min-height: 2em;
+  margin-top: 10px;
+}

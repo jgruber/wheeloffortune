@@ -1,0 +1,111 @@
+body.player { min-height: 100vh; }
+.player-main {
+  max-width: 480px;
+  margin: 10px auto;
+  padding: 0 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.card label { display: block; }
+.card label input { display: block; width: 100%; margin-top: 6px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.row button { flex: 1; }
+
+.mini-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+.mini-status strong { color: var(--fg); }
+
+.active-banner {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: center;
+  background: var(--panel-solid);
+  color: var(--dim);
+}
+.active-banner.active {
+  background: var(--accent);
+  color: #211a04;
+  font-weight: 800;
+}
+
+.controls { text-align: center; }
+button.big {
+  width: 100%;
+  font-size: 1.6rem;
+  padding: 18px 10px;
+  margin: 8px 0;
+}
+.spun {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: var(--accent);
+  min-height: 1.5em;
+  text-align: center;
+}
+
+.letters {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin: 10px 0;
+}
+.letters button {
+  padding: 10px 0;
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+.letters button.used { opacity: 0.25; pointer-events: none; }
+.letters button.vowel { background: #2d1b4f; }
+
+.solve-row input { flex: 2; }
+.solve-row button { flex: 1; }
+
+.picks {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin: 10px 0;
+}
+.picks .tile {
+  width: 46px; height: 56px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--tile-active); color: var(--tile-text);
+  border-radius: 6px;
+  font-family: Georgia, serif; font-weight: 800; font-size: 1.4rem;
+}
+.picks .tile.empty { background: var(--panel-solid); color: var(--dim); }
+.picks .tile.vowel { outline: 2px solid var(--accent); }
+
+.mini-board {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 2px;
+  background: var(--board-bg);
+  padding: 6px;
+  border-radius: 6px;
+  aspect-ratio: 14 / 4;
+}
+.mini-board .cell {
+  background: var(--tile);
+  border-radius: 2px;
+  color: var(--tile-text);
+  display: flex; align-items: center; justify-content: center;
+  font-family: Georgia, serif; font-weight: 800;
+  font-size: clamp(0.5rem, 2.2vw, 0.9rem);
+}
+.mini-board .cell.blank { background: rgba(0,0,0,0.25); }
+.mini-board .cell.revealed { background: var(--tile-active); }
+.mini-board .cell.unrevealed { background: var(--tile); }

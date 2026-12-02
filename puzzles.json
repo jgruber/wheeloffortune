@@ -1,0 +1,7 @@
+[
+  { "id": "p1", "category": "PHRASE", "text": "A PIECE OF CAKE" },
+  { "id": "p2", "category": "THING", "text": "SPINNING WHEEL" },
+  { "id": "p3", "category": "FUN & GAMES", "text": "WHEEL OF FORTUNE" },
+  { "id": "p4", "category": "PLACE", "text": "THE GRAND CANYON" },
+  { "id": "p5", "category": "PERSON", "text": "PAT SAJAK" }
+]

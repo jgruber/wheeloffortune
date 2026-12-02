@@ -1,0 +1,213 @@
+(function () {
+  document.getElementById('roomCode').textContent = WOF.room;
+  document.getElementById('boardLink').href = '/board.html?room=' + encodeURIComponent(WOF.room);
+  const socket = WOF.connect('host', null, onState);
+
+  const $numPlayers = document.getElementById('numPlayers');
+  const $resetGame = document.getElementById('resetGame');
+  const $playersMini = document.getElementById('playersMini');
+  const $puzzleSelect = document.getElementById('puzzleSelect');
+  const $loadPuzzle = document.getElementById('loadPuzzle');
+  const $startLightning = document.getElementById('startLightning');
+  const $lightningSlot = document.getElementById('lightningSlot');
+  const $curCategory = document.getElementById('curCategory');
+  const $curRound = document.getElementById('curRound');
+  const $curPhase = document.getElementById('curPhase');
+  const $activeName = document.getElementById('activeName');
+  const $prevTurn = document.getElementById('prevTurn');
+  const $nextTurn = document.getElementById('nextTurn');
+  const $spunValue = document.getElementById('spunValue');
+  const $guessed = document.getElementById('guessed');
+  const $pendingSolve = document.getElementById('pendingSolve');
+  const $judgeCorrect = document.getElementById('judgeCorrect');
+  const $judgeWrong = document.getElementById('judgeWrong');
+  const $lastGuessLine = document.getElementById('lastGuessLine');
+  const $lightningInfo = document.getElementById('lightningInfo');
+  const $revealLightning = document.getElementById('revealLightning');
+  const $judgeLightningCorrect = document.getElementById('judgeLightningCorrect');
+  const $judgeLightningWrong = document.getElementById('judgeLightningWrong');
+  const $endLightning = document.getElementById('endLightning');
+  const $scoreGrid = document.getElementById('scoreGrid');
+
+  $numPlayers.addEventListener('change', () => {
+    socket.emit('host:setPlayers', { numPlayers: parseInt($numPlayers.value, 10) });
+  });
+  $resetGame.addEventListener('click', () => {
+    if (confirm('Reset entire game (clears puzzle, scores, players\' ready state)?')) {
+      socket.emit('host:resetGame');
+    }
+  });
+  $loadPuzzle.addEventListener('click', () => {
+    const id = $puzzleSelect.value;
+    if (!id) return;
+    socket.emit('host:loadPuzzle', { puzzleId: id });
+  });
+  $startLightning.addEventListener('click', () => {
+    const id = $puzzleSelect.value;
+    const slotStr = $lightningSlot.value;
+    const payload = {};
+    if (id) payload.puzzleId = id;
+    if (slotStr !== '') payload.slot = parseInt(slotStr, 10);
+    else {
+      const s = WOF.state;
+      if (s && s.activeSlot != null) payload.slot = s.activeSlot;
+      else payload.slot = 0;
+    }
+    socket.emit('host:startLightning', payload);
+  });
+  $prevTurn.addEventListener('click', () => {
+    const s = WOF.state;
+    if (!s) return;
+    const n = s.numPlayers;
+    const cur = s.activeSlot == null ? 0 : s.activeSlot;
+    socket.emit('host:setActive', { slot: (cur - 1 + n) % n });
+  });
+  $nextTurn.addEventListener('click', () => socket.emit('host:nextTurn'));
+  $judgeCorrect.addEventListener('click', () => socket.emit('host:judge', { outcome: 'correct' }));
+  $judgeWrong.addEventListener('click', () => socket.emit('host:judge', { outcome: 'wrong' }));
+  $revealLightning.addEventListener('click', () => socket.emit('host:revealLightning'));
+  $judgeLightningCorrect.addEventListener('click', () => socket.emit('host:judgeLightning', { outcome: 'correct' }));
+  $judgeLightningWrong.addEventListener('click', () => socket.emit('host:judgeLightning', { outcome: 'wrong' }));
+  $endLightning.addEventListener('click', () => socket.emit('host:endLightning'));
+
+  function fillPuzzleSelect(state) {
+    const prev = $puzzleSelect.value;
+    $puzzleSelect.innerHTML = '';
+    for (const p of state.puzzles) {
+      const o = document.createElement('option');
+      o.value = p.id;
+      o.textContent = `[${p.category}] ${p.text}`;
+      $puzzleSelect.appendChild(o);
+    }
+    if (prev) $puzzleSelect.value = prev;
+  }
+
+  function fillSlotSelect(state) {
+    $lightningSlot.innerHTML = '<option value="">(active player)</option>';
+    for (let i = 0; i < state.numPlayers; i++) {
+      const o = document.createElement('option');
+      o.value = i;
+      o.textContent = `P${i + 1} ${state.players[i].name || ''}`.trim();
+      $lightningSlot.appendChild(o);
+    }
+  }
+
+  function renderPlayersMini(state) {
+    $playersMini.innerHTML = '';
+    for (let i = 0; i < state.numPlayers; i++) {
+      const p = state.players[i];
+      const el = document.createElement('div');
+      el.className = 'p' + (state.activeSlot === i ? ' active' : '') + (p.ready ? ' ready' : '');
+      el.innerHTML =
+        `<div class="label">Slot ${i + 1}</div>` +
+        `<div>${escapeHtml(p.name || '(no name)')}</div>` +
+        `<div class="label">${p.joined ? (p.ready ? 'ready' : 'joined') : 'waiting'}</div>`;
+      el.addEventListener('click', () => socket.emit('host:setActive', { slot: i }));
+      $playersMini.appendChild(el);
+    }
+  }
+
+  function renderScoreGrid(state) {
+    $scoreGrid.innerHTML = '';
+    for (let i = 0; i < state.numPlayers; i++) {
+      const p = state.players[i];
+      const el = document.createElement('div');
+      el.className = 'p' + (state.activeSlot === i ? ' active' : '');
+      el.innerHTML =
+        `<div class="name">${escapeHtml(p.name || `Player ${i + 1}`)}</div>` +
+        `<div>Round: $${fmt(p.roundScore)}</div>` +
+        `<div class="adjust" data-slot="${i}" data-field="round">` +
+        `  <button data-delta="-100">-100</button>` +
+        `  <button data-delta="100">+100</button>` +
+        `  <button data-delta="-500">-500</button>` +
+        `  <button data-delta="500">+500</button>` +
+        `</div>` +
+        `<div>Total: $${fmt(p.totalScore)}</div>` +
+        `<div class="adjust" data-slot="${i}" data-field="total">` +
+        `  <button data-delta="-500">-500</button>` +
+        `  <button data-delta="500">+500</button>` +
+        `  <button data-delta="-1000">-1000</button>` +
+        `  <button data-delta="1000">+1000</button>` +
+        `</div>`;
+      el.querySelectorAll('.adjust').forEach((row) => {
+        row.addEventListener('click', (e) => {
+          const btn = e.target.closest('button');
+          if (!btn) return;
+          socket.emit('host:adjust', {
+            slot: parseInt(row.dataset.slot, 10),
+            field: row.dataset.field,
+            delta: parseInt(btn.dataset.delta, 10),
+          });
+        });
+      });
+      $scoreGrid.appendChild(el);
+    }
+  }
+
+  function onState(state) {
+    if (parseInt($numPlayers.value, 10) !== state.numPlayers) $numPlayers.value = state.numPlayers;
+    fillPuzzleSelect(state);
+    fillSlotSelect(state);
+    renderPlayersMini(state);
+    renderScoreGrid(state);
+
+    $curCategory.textContent = state.current ? state.current.category : '—';
+    $curRound.textContent = state.phase === 'lightning' ? 'LIGHTNING' : state.round.type;
+    $curPhase.textContent = state.phase;
+
+    const pl = state.activeSlot != null ? state.players[state.activeSlot] : null;
+    $activeName.textContent = pl ? pl.name || `Player ${state.activeSlot + 1}` : '—';
+
+    $spunValue.textContent =
+      state.spunValue == null ? '—' :
+      typeof state.spunValue === 'number' ? '$' + fmt(state.spunValue) :
+      state.spunValue;
+    $guessed.textContent = state.guessedLetters.join(' ') || '—';
+
+    if (state.pendingSolve) {
+      const who = state.players[state.pendingSolve.slot];
+      $pendingSolve.innerHTML =
+        `<strong>${escapeHtml((who && who.name) || 'Player')}</strong> says: <em>"${escapeHtml(state.pendingSolve.text)}"</em>`;
+      $pendingSolve.classList.add('has');
+      $judgeCorrect.disabled = false;
+      $judgeWrong.disabled = false;
+    } else {
+      $pendingSolve.textContent = 'No pending solve.';
+      $pendingSolve.classList.remove('has');
+      $judgeCorrect.disabled = true;
+      $judgeWrong.disabled = true;
+    }
+
+    if (state.lastGuess) {
+      const lg = state.lastGuess;
+      $lastGuessLine.textContent =
+        `Last guess: ${lg.letter} — ${lg.outcome === 'correct' ? lg.count + ' matches' : 'no match'}`;
+    } else {
+      $lastGuessLine.textContent = '—';
+    }
+
+    // lightning controls
+    const b = state.bonus;
+    const inLightning = state.phase === 'lightning' && !!b;
+    if (!inLightning) {
+      $lightningInfo.textContent = 'Not active.';
+      $revealLightning.disabled = true;
+      $judgeLightningCorrect.disabled = true;
+      $judgeLightningWrong.disabled = true;
+    } else {
+      const cons = b.picks.filter((l) => !'AEIOU'.includes(l));
+      const vows = b.picks.filter((l) => 'AEIOU'.includes(l));
+      $lightningInfo.innerHTML =
+        `Player picks: ${b.picks.length}/4 (${cons.length} cons + ${vows.length} vowel). ` +
+        (b.picksRevealed ? '<strong>Timer running.</strong>' : 'Waiting for picks…');
+      $revealLightning.disabled = b.picksRevealed || b.picks.length < 4;
+      $judgeLightningCorrect.disabled = !b.picksRevealed || !!b.solved;
+      $judgeLightningWrong.disabled = !b.picksRevealed || !!b.solved;
+    }
+  }
+
+  function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+})();

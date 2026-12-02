@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Host — Wheel of Fortune</title>
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/host.css" />
+</head>
+<body class="host">
+  <div class="topbar">
+    <div class="brand">Wheel of Fortune — Host</div>
+    <div class="room">Room <code id="roomCode">WHEEL</code> · <a href="/board.html?room=WHEEL" id="boardLink" target="_blank">open board</a></div>
+  </div>
+  <main class="host-main">
+    <section class="card">
+      <h2>Setup</h2>
+      <div class="row">
+        <label>Players:
+          <select id="numPlayers">
+            <option>2</option><option selected>3</option><option>4</option>
+          </select>
+        </label>
+        <button id="resetGame" class="danger">Reset game</button>
+      </div>
+      <p class="hint">Players scan the QR codes shown on the main board.</p>
+      <div class="players-mini" id="playersMini"></div>
+    </section>
+
+    <section class="card">
+      <h2>Puzzle</h2>
+      <div class="row">
+        <select id="puzzleSelect" style="flex:1"></select>
+        <button id="loadPuzzle" class="primary">Load as regular</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <select id="lightningSlot">
+          <option value="">(active player)</option>
+        </select>
+        <button id="startLightning" class="primary">Start as lightning</button>
+        <a href="/designer.html" target="_blank" style="margin-left:auto">designer →</a>
+      </div>
+      <div class="preview-row">
+        <div>Category: <span id="curCategory" class="hint">—</span></div>
+        <div>Round: <span id="curRound">regular</span></div>
+        <div>Phase: <span id="curPhase">lobby</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Turn</h2>
+      <p>Active: <strong id="activeName">—</strong></p>
+      <div class="row">
+        <button id="prevTurn" class="ghost">◀ prev</button>
+        <button id="nextTurn" class="ghost">next ▶</button>
+      </div>
+      <p class="hint">Spun: <span id="spunValue">—</span> · Guessed: <span id="guessed">—</span></p>
+    </section>
+
+    <section class="card">
+      <h2>Solve attempt</h2>
+      <p id="pendingSolve" class="pending">No pending solve.</p>
+      <div class="row">
+        <button id="judgeCorrect" class="good" disabled>Correct</button>
+        <button id="judgeWrong" class="danger" disabled>Wrong</button>
+      </div>
+      <div class="hint" id="lastGuessLine">—</div>
+    </section>
+
+    <section class="card">
+      <h2>Lightning round</h2>
+      <p id="lightningInfo">Not active.</p>
+      <div class="row">
+        <button id="revealLightning" class="primary" disabled>Reveal picks &amp; start 10s</button>
+        <button id="judgeLightningCorrect" class="good" disabled>Correct</button>
+        <button id="judgeLightningWrong" class="danger" disabled>Wrong</button>
+      </div>
+      <div class="row">
+        <button id="endLightning" class="ghost">End lightning round</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Scores (manual adjust)</h2>
+      <div id="scoreGrid" class="score-grid"></div>
+    </section>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/client.js"></script>
+  <script src="/js/host.js"></script>
+</body>
+</html>

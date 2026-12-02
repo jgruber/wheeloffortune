@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Main board — Wheel of Fortune</title>
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/board.css" />
+</head>
+<body class="board">
+  <div class="topbar">
+    <div class="brand">Wheel of Fortune — Board</div>
+    <div class="room">Room <code id="roomCode">WHEEL</code></div>
+  </div>
+
+  <main>
+    <!-- Lobby: show QR codes for each player -->
+    <section id="lobby" class="lobby" hidden>
+      <h1>Scan to join</h1>
+      <p class="hint">Each player: scan the QR for your slot, then enter a name and tap Ready.</p>
+      <div class="qr-grid" id="qrGrid"></div>
+      <p class="hint" id="lobbyStatus">Waiting for host to start…</p>
+    </section>
+
+    <!-- Game play: board + scores -->
+    <section id="play" class="play" hidden>
+      <div class="category" id="category"></div>
+      <div class="board-grid" id="boardGrid"></div>
+
+      <div class="last-letter" id="lastLetter"></div>
+      <div class="status" id="statusBanner"></div>
+    </section>
+
+    <!-- scores strip, always visible when playing -->
+    <section id="scores" class="scores" hidden></section>
+
+    <!-- Wheel overlay (shown during spin) -->
+    <div class="wheel-overlay" id="wheelOverlay" hidden>
+      <div class="wheel-wrap">
+        <div class="wheel-pointer"></div>
+        <div class="wheel" id="wheel"></div>
+        <div class="wheel-hub"></div>
+        <div class="wheel-value" id="wheelValue"></div>
+      </div>
+    </div>
+
+    <!-- Lightning round overlay -->
+    <section id="lightning" class="lightning" hidden>
+      <div class="lightning-top">
+        <div>
+          <h2>Lightning Round</h2>
+          <p>Player: <span id="lightningPlayer"></span></p>
+        </div>
+        <div class="timer" id="lightningTimer">—</div>
+      </div>
+      <div class="lightning-picks" id="lightningPicks"></div>
+      <div class="lightning-solve" id="lightningSolve"></div>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/client.js"></script>
+  <script src="/js/board.js"></script>
+</body>
+</html>
