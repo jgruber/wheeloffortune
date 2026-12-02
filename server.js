@@ -1334,6 +1334,64 @@ io.on('connection', (socket) => {
     broadcastPuzzleChange(data);
     cb && cb({ ok: true, sets: setsSummary(data), activeSetId: data.activeSetId, puzzles: activeSet(data).puzzles });
   });
+
+  // Export one set as a portable JSON blob — strips internal ids so it can be
+  // re-imported without id collisions. Read-only, so no designerLocked check.
+  socket.on('designer:exportSet', ({ setId }, cb) => {
+    const data = loadData();
+    const set = setId ? data.sets.find((s) => s.id === setId) : activeSet(data);
+    if (!set) return cb && cb({ ok: false, error: 'Unknown set.' });
+    cb && cb({
+      ok: true,
+      set: {
+        name: set.name,
+        puzzles: set.puzzles.map((p) => ({ category: p.category, text: p.text })),
+      },
+    });
+  });
+
+  // Import a set from the same JSON shape exportSet emits. Always creates a
+  // new set; if the name collides, the id is suffixed and the name gets a
+  // "(2)"-style disambiguator so the user can tell copies apart in the list.
+  socket.on('designer:importSet', ({ name, puzzles }, cb) => {
+    if (designerLocked(socket)) return cb && cb({ ok: false, error: 'game_in_session' });
+    const trimmed = String(name || '').trim().slice(0, 40);
+    if (!trimmed) return cb && cb({ ok: false, error: 'Set name is required.' });
+    if (!Array.isArray(puzzles)) return cb && cb({ ok: false, error: 'puzzles must be an array.' });
+    const cleaned = [];
+    const stamp = Date.now().toString(36);
+    for (let i = 0; i < puzzles.length; i++) {
+      const p = puzzles[i];
+      if (!p || typeof p.text !== 'string') continue;
+      const text = p.text.toUpperCase().trim().slice(0, 56);
+      if (!text) continue;
+      const category = String(p.category || '').toUpperCase().trim().slice(0, 40);
+      cleaned.push({ id: `imp-${stamp}-${i}`, category, text });
+    }
+    if (!cleaned.length) return cb && cb({ ok: false, error: 'No valid puzzles to import.' });
+
+    const data = loadData();
+    let id = slugifySetId(trimmed);
+    let displayName = trimmed;
+    if (data.sets.some((s) => s.id === id)) {
+      let n = 2;
+      while (data.sets.some((s) => s.id === `${id}-${n}`)) n++;
+      id = `${id}-${n}`;
+      displayName = `${trimmed} (${n})`;
+    }
+    data.sets.push({ id, name: displayName, puzzles: cleaned });
+    data.activeSetId = id;
+    saveData(data);
+    broadcastPuzzleChange(data);
+    cb && cb({
+      ok: true,
+      sets: setsSummary(data),
+      activeSetId: data.activeSetId,
+      puzzles: activeSet(data).puzzles,
+      importedCount: cleaned.length,
+      setName: displayName,
+    });
+  });
 });
 
 // MCP: lets an external agent list rooms and play as host, player, or designer.

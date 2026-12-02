@@ -14,6 +14,9 @@
   const $setSelect = document.getElementById('setSelect');
   const $newSetBtn = document.getElementById('newSetBtn');
   const $deleteSetBtn = document.getElementById('deleteSetBtn');
+  const $exportSetBtn = document.getElementById('exportSetBtn');
+  const $importSetBtn = document.getElementById('importSetBtn');
+  const $importSetFile = document.getElementById('importSetFile');
   const $listHeading = document.getElementById('listHeading');
 
   let editingId = null;
@@ -128,6 +131,49 @@
     socket.emit('designer:deleteSet', { setId: activeSetId }, (res) => {
       if (res && res.ok) { clearForm(); applyPayload(res); }
       else alert((res && res.error) || 'Failed to delete set');
+    });
+  });
+
+  $exportSetBtn.addEventListener('click', () => {
+    const setId = $setSelect.value || activeSetId;
+    socket.emit('designer:exportSet', { setId }, (res) => {
+      if (!res || !res.ok) { alert((res && res.error) || 'Export failed.'); return; }
+      const safeName = (res.set.name || 'puzzle-set').replace(/[^\w.-]+/g, '_');
+      const blob = new Blob([JSON.stringify(res.set, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeName}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+  });
+
+  $importSetBtn.addEventListener('click', () => $importSetFile.click());
+  $importSetFile.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch (err) {
+      alert('Not a valid JSON file: ' + err.message);
+      return;
+    }
+    if (!parsed || !Array.isArray(parsed.puzzles)) {
+      alert('Expected a file with {"name": "...", "puzzles": [...]}');
+      return;
+    }
+    const name = (parsed.name || file.name.replace(/\.json$/i, '')).trim();
+    if (!confirm(`Import "${name}" with ${parsed.puzzles.length} puzzle(s) as a new set?`)) return;
+    socket.emit('designer:importSet', { name, puzzles: parsed.puzzles }, (res) => {
+      if (!res || !res.ok) { alert((res && res.error) || 'Import failed.'); return; }
+      clearForm();
+      applyPayload(res);
+      alert(`Imported ${res.importedCount} puzzle(s) into "${res.setName}".`);
     });
   });
 
