@@ -96,6 +96,96 @@ code { background: rgba(255,255,255,0.1); padding: 1px 6px; border-radius: 4px; 
 
 footer { margin-top: 24px; color: var(--dim); }
 
+/* ---- room picker on the landing page ---- */
+.room-picker {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin: 24px 0 36px;
+  text-align: left;
+}
+.room-active {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.room-active .label { color: var(--dim); font-size: 0.9rem; }
+.room-active code {
+  font-size: 1.25rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  background: rgba(255,255,255,0.08);
+  letter-spacing: 0.05em;
+}
+.room-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.room-form label {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--dim);
+}
+.room-form input {
+  padding: 8px 10px;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.room-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--dim);
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+}
+.room-list {
+  list-style: none;
+  padding: 4px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+  background: rgba(0,0,0,0.25);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.room-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.room-list li.empty { justify-content: center; color: var(--dim); font-style: italic; }
+.room-list li.active { outline: 2px solid var(--accent); }
+.room-list .room-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.room-list .room-info .code {
+  font-weight: 700;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  letter-spacing: 0.05em;
+}
+.room-list .room-info .meta { color: var(--dim); font-size: 0.8rem; }
+button.small { padding: 4px 10px; font-size: 0.8rem; flex-shrink: 0; }
+button.ghost.small { background: transparent; color: var(--dim); border: 1px solid var(--border); }
+
 /* room header shared across pages */
 .topbar {
   display: flex;

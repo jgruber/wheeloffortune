@@ -28,6 +28,7 @@
           </select>
         </label>
         <span class="hint">Round <strong id="curRoundNum">1</strong> / <strong id="curTotalRounds">3</strong></span>
+        <button id="endGame" class="danger">End game</button>
         <button id="resetGame" class="danger">Reset game</button>
       </div>
       <p class="hint">Players scan the QR codes shown on the main board.</p>
@@ -36,6 +37,11 @@
 
     <section class="card">
       <h2>Puzzle</h2>
+      <div class="row">
+        <label style="flex:1">Puzzle set:
+          <select id="setSelect"></select>
+        </label>
+      </div>
       <div class="row">
         <select id="puzzleSelect" style="flex:1"></select>
         <button id="loadPuzzle" class="primary">Load as regular</button>

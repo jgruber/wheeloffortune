@@ -27,16 +27,53 @@ const PORT = parseInt(process.env.PORT || '3000', 10);
 const DEFAULT_ROOM = 'WHEEL';
 
 // ---------- puzzle persistence ----------
+// Disk layout: { activeSetId, sets: [{ id, name, puzzles: [{id,category,text}] }] }.
+// Legacy format was a bare array of puzzles; loadData migrates it on read.
 
-function loadPuzzles() {
-  try {
-    return JSON.parse(fs.readFileSync(PUZZLE_FILE, 'utf8'));
-  } catch {
-    return [];
-  }
+function slugifySetId(name) {
+  const s = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return s || 'set';
 }
+
+function loadData() {
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(PUZZLE_FILE, 'utf8'));
+  } catch {
+    raw = null;
+  }
+  if (Array.isArray(raw)) {
+    // Legacy: wrap the old flat list in a single "Default" set.
+    return { activeSetId: 'default', sets: [{ id: 'default', name: 'Default', puzzles: raw }] };
+  }
+  if (!raw || !Array.isArray(raw.sets) || raw.sets.length === 0) {
+    return { activeSetId: 'default', sets: [{ id: 'default', name: 'Default', puzzles: [] }] };
+  }
+  if (!raw.activeSetId || !raw.sets.some((s) => s.id === raw.activeSetId)) {
+    raw.activeSetId = raw.sets[0].id;
+  }
+  return raw;
+}
+
+function saveData(data) {
+  fs.writeFileSync(PUZZLE_FILE, JSON.stringify(data, null, 2));
+}
+
+function activeSet(data) {
+  return data.sets.find((s) => s.id === data.activeSetId) || data.sets[0];
+}
+
+// Keeps the existing contract used elsewhere: return the ACTIVE set's puzzles.
+function loadPuzzles() {
+  return activeSet(loadData()).puzzles;
+}
+
+// Replace the active set's puzzle list; leaves other sets untouched.
 function savePuzzles(puzzles) {
-  fs.writeFileSync(PUZZLE_FILE, JSON.stringify(puzzles, null, 2));
+  const data = loadData();
+  const set = activeSet(data);
+  set.puzzles = puzzles;
+  saveData(data);
 }
 
 // ---------- board layout ----------
@@ -207,6 +244,20 @@ app.get('/qr', async (req, res) => {
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, rooms: [...rooms.keys()] }));
+
+// Summary of every active room: for the home page's "pick an existing room" list.
+app.get('/api/rooms', (req, res) => {
+  const list = [...rooms.values()].map((r) => ({
+    code: r.code,
+    phase: r.phase,
+    numPlayers: r.numPlayers,
+    playersJoined: r.players.slice(0, r.numPlayers).filter((p) => p.joined).length,
+    round: r.round ? r.round.roundNum : 1,
+    totalRounds: r.totalRounds,
+  }));
+  list.sort((a, b) => a.code.localeCompare(b.code));
+  res.json({ rooms: list });
+});
 
 const server = http.createServer(app);
 const io = new Server(server);
@@ -474,6 +525,25 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // Early game-over: pick the current leader by totalScore and declare them
+  // the winner immediately, regardless of rounds remaining.
+  socket.on('host:endGame', () => {
+    const room = getRoom(socket.data.room);
+    if (room.phase === 'lobby') return;
+    clearTurnTimer(room);
+    room.pendingSolve = null;
+    room.activeSlot = null;
+    room.spunValue = null;
+    room.wheel = null;
+    room.bonus = null;
+    const winner = pickWinner(room);
+    room.winner = winner;
+    room.phase = 'over';
+    room.current = null;
+    setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
+    broadcast(room);
+  });
+
   // ---------- player controls ----------
   socket.on('player:setName', ({ slot, name, ready }) => {
     const room = getRoom(socket.data.room);
@@ -699,48 +769,108 @@ io.on('connection', (socket) => {
   });
 
   // ---------- designer ----------
-  socket.on('designer:list', (_, cb) => cb && cb({ puzzles: loadPuzzles() }));
+  function setsSummary(data) {
+    return data.sets.map((s) => ({ id: s.id, name: s.name, count: s.puzzles.length }));
+  }
+  function broadcastPuzzleChange(data) {
+    const puzzles = activeSet(data).puzzles;
+    for (const r of rooms.values()) {
+      r.puzzles = puzzles;
+      broadcast(r);
+    }
+  }
+
+  socket.on('designer:list', (_, cb) => {
+    const data = loadData();
+    cb && cb({ puzzles: activeSet(data).puzzles, sets: setsSummary(data), activeSetId: data.activeSetId });
+  });
 
   socket.on('designer:save', ({ id, category, text }, cb) => {
-    const puzzles = loadPuzzles();
+    const data = loadData();
+    const set = activeSet(data);
     const laid = layoutPuzzle(text || '');
     if (!laid.ok) return cb && cb({ ok: false, error: laid.error });
     const cat = String(category || '').toUpperCase().trim().slice(0, 40) || 'PHRASE';
     if (id) {
-      const p = puzzles.find((x) => x.id === id);
+      const p = set.puzzles.find((x) => x.id === id);
       if (p) {
         p.category = cat;
         p.text = String(text || '').toUpperCase().trim();
       }
     } else {
-      puzzles.push({
+      set.puzzles.push({
         id: 'p' + Date.now().toString(36),
         category: cat,
         text: String(text || '').toUpperCase().trim(),
       });
     }
-    savePuzzles(puzzles);
-    // update every live room's puzzle list
-    for (const r of rooms.values()) {
-      r.puzzles = puzzles;
-      broadcast(r);
-    }
-    cb && cb({ ok: true, puzzles });
+    saveData(data);
+    broadcastPuzzleChange(data);
+    cb && cb({ ok: true, puzzles: set.puzzles, sets: setsSummary(data), activeSetId: data.activeSetId });
   });
 
   socket.on('designer:delete', ({ id }, cb) => {
-    let puzzles = loadPuzzles();
-    puzzles = puzzles.filter((p) => p.id !== id);
-    savePuzzles(puzzles);
-    for (const r of rooms.values()) {
-      r.puzzles = puzzles;
-      broadcast(r);
-    }
-    cb && cb({ ok: true, puzzles });
+    const data = loadData();
+    const set = activeSet(data);
+    set.puzzles = set.puzzles.filter((p) => p.id !== id);
+    saveData(data);
+    broadcastPuzzleChange(data);
+    cb && cb({ ok: true, puzzles: set.puzzles, sets: setsSummary(data), activeSetId: data.activeSetId });
   });
 
   socket.on('designer:preview', ({ text }, cb) => {
     cb && cb(layoutPuzzle(text || ''));
+  });
+
+  // ---- puzzle sets ----
+
+  socket.on('designer:listSets', (_, cb) => {
+    const data = loadData();
+    cb && cb({ sets: setsSummary(data), activeSetId: data.activeSetId });
+  });
+
+  socket.on('designer:createSet', ({ name }, cb) => {
+    const data = loadData();
+    const trimmed = String(name || '').trim().slice(0, 40);
+    if (!trimmed) return cb && cb({ ok: false, error: 'Set name is required.' });
+    let id = slugifySetId(trimmed);
+    if (data.sets.some((s) => s.id === id)) {
+      let n = 2;
+      while (data.sets.some((s) => s.id === `${id}-${n}`)) n++;
+      id = `${id}-${n}`;
+    }
+    data.sets.push({ id, name: trimmed, puzzles: [] });
+    data.activeSetId = id;
+    saveData(data);
+    broadcastPuzzleChange(data);
+    cb && cb({ ok: true, sets: setsSummary(data), activeSetId: data.activeSetId, puzzles: activeSet(data).puzzles });
+  });
+
+  socket.on('designer:loadSet', ({ setId }, cb) => {
+    const data = loadData();
+    if (!data.sets.some((s) => s.id === setId)) {
+      return cb && cb({ ok: false, error: 'Unknown set.' });
+    }
+    data.activeSetId = setId;
+    saveData(data);
+    broadcastPuzzleChange(data);
+    cb && cb({ ok: true, sets: setsSummary(data), activeSetId: data.activeSetId, puzzles: activeSet(data).puzzles });
+  });
+
+  socket.on('designer:deleteSet', ({ setId }, cb) => {
+    const data = loadData();
+    if (data.sets.length <= 1) {
+      return cb && cb({ ok: false, error: 'Cannot delete the last puzzle set.' });
+    }
+    const idx = data.sets.findIndex((s) => s.id === setId);
+    if (idx === -1) return cb && cb({ ok: false, error: 'Unknown set.' });
+    data.sets.splice(idx, 1);
+    if (data.activeSetId === setId) {
+      data.activeSetId = data.sets[0].id;
+    }
+    saveData(data);
+    broadcastPuzzleChange(data);
+    cb && cb({ ok: true, sets: setsSummary(data), activeSetId: data.activeSetId, puzzles: activeSet(data).puzzles });
   });
 });
 

@@ -11,9 +11,15 @@
   const $delete = document.getElementById('delete');
   const $list = document.getElementById('puzzles');
   const $editTitle = document.getElementById('editTitle');
+  const $setSelect = document.getElementById('setSelect');
+  const $newSetBtn = document.getElementById('newSetBtn');
+  const $deleteSetBtn = document.getElementById('deleteSetBtn');
+  const $listHeading = document.getElementById('listHeading');
 
   let editingId = null;
   let allPuzzles = [];
+  let allSets = [];
+  let activeSetId = null;
 
   function renderPreview(cache) {
     $preview.innerHTML = '';
@@ -76,6 +82,55 @@
     });
   }
 
+  function renderSets() {
+    $setSelect.innerHTML = '';
+    for (const s of allSets) {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = `${s.name} (${s.count})`;
+      if (s.id === activeSetId) opt.selected = true;
+      $setSelect.appendChild(opt);
+    }
+    const active = allSets.find((s) => s.id === activeSetId);
+    $listHeading.textContent = active ? `Puzzles in “${active.name}”` : 'All puzzles';
+    $deleteSetBtn.disabled = allSets.length <= 1;
+  }
+
+  function applyPayload(res) {
+    if (res && Array.isArray(res.sets)) allSets = res.sets;
+    if (res && res.activeSetId) activeSetId = res.activeSetId;
+    renderSets();
+    if (res && Array.isArray(res.puzzles)) renderList(res.puzzles);
+  }
+
+  $setSelect.addEventListener('change', () => {
+    const setId = $setSelect.value;
+    if (!setId || setId === activeSetId) return;
+    socket.emit('designer:loadSet', { setId }, (res) => {
+      if (res && res.ok) { clearForm(); applyPayload(res); }
+      else alert((res && res.error) || 'Failed to load set');
+    });
+  });
+
+  $newSetBtn.addEventListener('click', () => {
+    const name = prompt('Name for the new puzzle set:');
+    if (!name) return;
+    socket.emit('designer:createSet', { name }, (res) => {
+      if (res && res.ok) { clearForm(); applyPayload(res); }
+      else alert((res && res.error) || 'Failed to create set');
+    });
+  });
+
+  $deleteSetBtn.addEventListener('click', () => {
+    const active = allSets.find((s) => s.id === activeSetId);
+    if (!active) return;
+    if (!confirm(`Delete the puzzle set "${active.name}" and all its puzzles?`)) return;
+    socket.emit('designer:deleteSet', { setId: activeSetId }, (res) => {
+      if (res && res.ok) { clearForm(); applyPayload(res); }
+      else alert((res && res.error) || 'Failed to delete set');
+    });
+  });
+
   function renderList(puzzles) {
     allPuzzles = puzzles;
     $list.innerHTML = '';
@@ -125,7 +180,7 @@
       { id: editingId, category: $category.value, text: $text.value },
       (res) => {
         if (res && res.ok) {
-          renderList(res.puzzles);
+          applyPayload(res);
           clearForm();
         } else {
           $previewMsg.textContent = (res && res.error) || 'save failed';
@@ -142,20 +197,29 @@
     if (!confirm('Delete this puzzle?')) return;
     socket.emit('designer:delete', { id: editingId }, (res) => {
       if (res && res.ok) {
-        renderList(res.puzzles);
+        applyPayload(res);
         clearForm();
       }
     });
   });
 
+  const $gameLock = document.getElementById('gameLock');
   function onState(s) {
     if (s.puzzles) renderList(s.puzzles);
+    // Hide the designer while a game is in progress so the audience can't read
+    // the puzzle answers over the host's shoulder. 'lobby' and 'over' are the
+    // only safe phases.
+    const locked = s.phase && s.phase !== 'lobby' && s.phase !== 'over';
+    $gameLock.hidden = !locked;
+    document.body.classList.toggle('locked', !!locked);
   }
+
+  // Show the empty 4x14 preview grid immediately so the designer doesn't look
+  // broken before the first puzzle is loaded or typed in.
+  renderPreview(null);
 
   // request initial list in case we beat the first state push
   socket.on('connect', () => {
-    socket.emit('designer:list', null, (res) => {
-      if (res && res.puzzles) renderList(res.puzzles);
-    });
+    socket.emit('designer:list', null, (res) => { if (res) applyPayload(res); });
   });
 })();

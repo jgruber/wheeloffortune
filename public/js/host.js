@@ -8,8 +8,10 @@
   const $curRoundNum = document.getElementById('curRoundNum');
   const $curTotalRounds = document.getElementById('curTotalRounds');
   const $resetGame = document.getElementById('resetGame');
+  const $endGame = document.getElementById('endGame');
   const $playersMini = document.getElementById('playersMini');
   const $puzzleSelect = document.getElementById('puzzleSelect');
+  const $setSelect = document.getElementById('setSelect');
   const $loadPuzzle = document.getElementById('loadPuzzle');
   const $startLightning = document.getElementById('startLightning');
   const $lightningSlot = document.getElementById('lightningSlot');
@@ -43,6 +45,32 @@
       socket.emit('host:resetGame');
     }
   });
+  $endGame.addEventListener('click', () => {
+    if (confirm('End the game now? The current leader is declared the winner.')) {
+      socket.emit('host:endGame');
+    }
+  });
+  $setSelect.addEventListener('change', () => {
+    const setId = $setSelect.value;
+    if (!setId) return;
+    socket.emit('designer:loadSet', { setId }, () => refreshSets());
+  });
+
+  let lastActiveSetId = null;
+  function refreshSets() {
+    socket.emit('designer:listSets', null, (res) => {
+      if (!res || !Array.isArray(res.sets)) return;
+      $setSelect.innerHTML = '';
+      for (const s of res.sets) {
+        const o = document.createElement('option');
+        o.value = s.id;
+        o.textContent = `${s.name} (${s.count})`;
+        if (s.id === res.activeSetId) o.selected = true;
+        $setSelect.appendChild(o);
+      }
+      lastActiveSetId = res.activeSetId;
+    });
+  }
   $loadPuzzle.addEventListener('click', () => {
     const id = $puzzleSelect.value;
     if (!id) return;
@@ -85,7 +113,10 @@
       o.textContent = `[${p.category}] ${p.text}`;
       $puzzleSelect.appendChild(o);
     }
-    if (prev) $puzzleSelect.value = prev;
+    // Preserve selection only if the chosen puzzle still exists in the set.
+    if (prev && [...$puzzleSelect.options].some((o) => o.value === prev)) {
+      $puzzleSelect.value = prev;
+    }
   }
 
   function fillSlotSelect(state) {
@@ -157,6 +188,9 @@
     $curTotalRounds.textContent = state.totalRounds || 3;
     fillPuzzleSelect(state);
     fillSlotSelect(state);
+    // If the puzzle list changed (set switch, add or delete), refresh the set
+    // dropdown so its counts and active marker stay in sync.
+    refreshSets();
     renderPlayersMini(state);
     renderScoreGrid(state);
 

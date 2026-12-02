@@ -11,31 +11,54 @@
   <main>
     <h1>Wheel of Fortune</h1>
     <p class="subtitle">Multi-screen web edition</p>
+
+    <section class="room-picker">
+      <div class="room-active">
+        <span class="label">Active room:</span>
+        <code id="activeRoomDisplay">WHEEL</code>
+      </div>
+      <form id="roomForm" class="room-form">
+        <label>
+          Room name
+          <input id="roomInput" type="text" maxlength="24" placeholder="e.g. FRIDAY" autocomplete="off" />
+        </label>
+        <button type="submit" class="primary">Use this room</button>
+      </form>
+      <div class="room-list-wrap">
+        <div class="room-list-header">
+          <span>Existing rooms</span>
+          <button id="refreshRooms" type="button" class="ghost small">Refresh</button>
+        </div>
+        <ul id="roomList" class="room-list"></ul>
+      </div>
+    </section>
+
     <section class="role-grid">
-      <a class="role-card board" href="/board.html">
+      <a class="role-card board" id="link-board" href="/board.html">
         <div class="role-icon">[]</div>
         <h2>Main board</h2>
         <p>Big display: puzzle, scores, wheel.</p>
       </a>
-      <a class="role-card host" href="/host.html">
+      <a class="role-card host" id="link-host" href="/host.html">
         <div class="role-icon">H</div>
         <h2>Host</h2>
         <p>Controls, judges solve attempts, starts rounds.</p>
       </a>
-      <a class="role-card designer" href="/designer.html">
+      <a class="role-card designer" id="link-designer" href="/designer.html">
         <div class="role-icon">P</div>
         <h2>Puzzle designer</h2>
         <p>Create and edit puzzles.</p>
       </a>
-      <a class="role-card player" href="/player.html">
+      <a class="role-card player" id="link-player" href="/player.html">
         <div class="role-icon">1</div>
         <h2>Player (manual)</h2>
         <p>Players normally scan a QR code from the board.</p>
       </a>
     </section>
     <footer>
-      <small>Default room code: <code>WHEEL</code>. Add <code>?room=ABCD</code> to any URL to use a different room.</small>
+      <small>Add <code>?room=NAME</code> to any URL to join that room directly.</small>
     </footer>
   </main>
+  <script src="/js/home.js"></script>
 </body>
 </html>

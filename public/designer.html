@@ -13,6 +13,13 @@
     <div class="brand">Wheel of Fortune — Designer</div>
     <div class="room">Room <code id="roomCode">WHEEL</code> · <a href="/" style="color:var(--dim)">home</a></div>
   </div>
+  <div id="gameLock" class="game-lock" hidden>
+    <div class="game-lock-inner">
+      <h2>Game in progress</h2>
+      <p>The puzzle designer is locked while players are playing — this stops anyone looking at this screen from seeing the answers.</p>
+      <p class="hint">The designer unlocks once the host returns the room to the lobby or ends the game.</p>
+    </div>
+  </div>
   <main class="designer-main">
     <section class="editor">
       <h2 id="editTitle">New puzzle</h2>
@@ -33,7 +40,15 @@
       </div>
     </section>
     <section class="list">
-      <h2>All puzzles</h2>
+      <div class="sets-bar">
+        <label>
+          Puzzle set
+          <select id="setSelect"></select>
+        </label>
+        <button id="newSetBtn" class="primary small" type="button">New set</button>
+        <button id="deleteSetBtn" class="danger small" type="button">Delete set</button>
+      </div>
+      <h2 id="listHeading">All puzzles</h2>
       <ul id="puzzles"></ul>
     </section>
   </main>

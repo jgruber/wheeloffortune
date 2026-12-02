@@ -1,97 +1,323 @@
-[
-  {
-    "id": "p1",
-    "category": "SLANG",
-    "text": "BUTTINSKY"
-  },
-  {
-    "id": "p2",
-    "category": "LIVING THINGS",
-    "text": "BLOOMING MARIGOLDS"
-  },
-  {
-    "id": "p3",
-    "category": "PLACE",
-    "text": "VINTAGE BOUTIQUE"
-  },
-  {
-    "id": "p4",
-    "category": "PLACE",
-    "text": "ITALIAN BAKERY"
-  },
-  {
-    "id": "p5",
-    "category": "LIVING THINGS",
-    "text": "BABY GROUNDHOGS"
-  },
-  {
-    "id": "p6",
-    "category": "PEOPLE",
-    "text": "KINGS AND DUKES"
-  },
-  {
-    "id": "p7",
-    "category": "THING",
-    "text": "COWBOY OUTFIT"
-  },
-  {
-    "id": "p8",
-    "category": "PHRASE",
-    "text": "JUST A GLIMPSE"
-  },
-  {
-    "id": "p9",
-    "category": "OCCUPATION",
-    "text": "BAGGAGE HANDLER"
-  },
-  {
-    "id": "p10",
-    "category": "LIVING THING",
-    "text": "WILD BRONCO"
-  },
-  {
-    "id": "p11",
-    "category": "ON THE MAP",
-    "text": "WICHITA AND TOPEKA"
-  },
-  {
-    "id": "p12",
-    "category": "THING",
-    "text": "FLICKERING BULB"
-  },
-  {
-    "id": "p13",
-    "category": "PEOPLE",
-    "text": "BOYHOOD PALS"
-  },
-  {
-    "id": "p14",
-    "category": "EVENT",
-    "text": "VICTORY DANCE"
-  },
-  {
-    "id": "p15",
-    "category": "THINGS",
-    "text": "BASKETS AND HAMPERS"
-  },
-  {
-    "id": "p16",
-    "category": "PHRASE",
-    "text": "POSITIVE OUTCOME"
-  },
-  {
-    "id": "p17",
-    "category": "LIVING THING",
-    "text": "GIANT CYCLOPS"
-  },
-  {
-    "id": "p18",
-    "category": "WHAT ARE YOU DOING?",
-    "text": "GO WILD"
-  },
-  {
-    "id": "p19",
-    "category": "FOOD & DRINK",
-    "text": "PIPING HOT BROTH"
-  }
-]
+{
+  "activeSetId": "difficult",
+  "sets": [
+    {
+      "id": "difficult",
+      "name": "Difficult",
+      "puzzles": [
+        {
+          "id": "d1",
+          "category": "SLANG",
+          "text": "BUTTINSKY"
+        },
+        {
+          "id": "d2",
+          "category": "LIVING THINGS",
+          "text": "BLOOMING MARIGOLDS"
+        },
+        {
+          "id": "d3",
+          "category": "PLACE",
+          "text": "VINTAGE BOUTIQUE"
+        },
+        {
+          "id": "d4",
+          "category": "PLACE",
+          "text": "ITALIAN BAKERY"
+        },
+        {
+          "id": "d5",
+          "category": "LIVING THINGS",
+          "text": "BABY GROUNDHOGS"
+        },
+        {
+          "id": "d6",
+          "category": "PEOPLE",
+          "text": "KINGS AND DUKES"
+        },
+        {
+          "id": "d7",
+          "category": "THING",
+          "text": "COWBOY OUTFIT"
+        },
+        {
+          "id": "d8",
+          "category": "PHRASE",
+          "text": "JUST A GLIMPSE"
+        },
+        {
+          "id": "d9",
+          "category": "OCCUPATION",
+          "text": "BAGGAGE HANDLER"
+        },
+        {
+          "id": "d10",
+          "category": "LIVING THING",
+          "text": "WILD BRONCO"
+        },
+        {
+          "id": "d11",
+          "category": "ON THE MAP",
+          "text": "WICHITA AND TOPEKA"
+        },
+        {
+          "id": "d12",
+          "category": "THING",
+          "text": "FLICKERING BULB"
+        },
+        {
+          "id": "d13",
+          "category": "PEOPLE",
+          "text": "BOYHOOD PALS"
+        },
+        {
+          "id": "d14",
+          "category": "EVENT",
+          "text": "VICTORY DANCE"
+        },
+        {
+          "id": "d15",
+          "category": "THINGS",
+          "text": "BASKETS AND HAMPERS"
+        },
+        {
+          "id": "d16",
+          "category": "PHRASE",
+          "text": "POSITIVE OUTCOME"
+        },
+        {
+          "id": "d17",
+          "category": "LIVING THING",
+          "text": "GIANT CYCLOPS"
+        },
+        {
+          "id": "d18",
+          "category": "WHAT ARE YOU DOING?",
+          "text": "GO WILD"
+        },
+        {
+          "id": "d19",
+          "category": "FOOD & DRINK",
+          "text": "PIPING HOT BROTH"
+        },
+        {
+          "id": "d20",
+          "category": "PHRASE",
+          "text": "WIGGLE OUT OF IT"
+        }
+      ]
+    },
+    {
+      "id": "medium",
+      "name": "Medium",
+      "puzzles": [
+        {
+          "id": "m1",
+          "category": "PHRASE",
+          "text": "SILVER LINING"
+        },
+        {
+          "id": "m2",
+          "category": "PLACE",
+          "text": "MOUNTAIN CABIN"
+        },
+        {
+          "id": "m3",
+          "category": "EVENT",
+          "text": "CHESS TOURNAMENT"
+        },
+        {
+          "id": "m4",
+          "category": "FOOD & DRINK",
+          "text": "CHICKEN NOODLE SOUP"
+        },
+        {
+          "id": "m5",
+          "category": "THING",
+          "text": "THUNDER STORM"
+        },
+        {
+          "id": "m6",
+          "category": "THING",
+          "text": "WINDING ROAD"
+        },
+        {
+          "id": "m7",
+          "category": "THING",
+          "text": "CROSSWORD PUZZLE"
+        },
+        {
+          "id": "m8",
+          "category": "PLACE",
+          "text": "ANCIENT PYRAMID"
+        },
+        {
+          "id": "m9",
+          "category": "LIVING THING",
+          "text": "KOMODO DRAGON"
+        },
+        {
+          "id": "m10",
+          "category": "THING",
+          "text": "PAPER AIRPLANE"
+        },
+        {
+          "id": "m11",
+          "category": "THING",
+          "text": "OLYMPIC MEDAL"
+        },
+        {
+          "id": "m12",
+          "category": "EVENT",
+          "text": "SCIENCE EXPERIMENT"
+        },
+        {
+          "id": "m13",
+          "category": "THING",
+          "text": "DOUBLE RAINBOW"
+        },
+        {
+          "id": "m14",
+          "category": "PLACE",
+          "text": "TROPICAL ISLAND"
+        },
+        {
+          "id": "m15",
+          "category": "FUN & GAMES",
+          "text": "STAR GAZING"
+        },
+        {
+          "id": "m16",
+          "category": "THINGS",
+          "text": "VINYL RECORDS"
+        },
+        {
+          "id": "m17",
+          "category": "LIVING THING",
+          "text": "ELECTRIC EEL"
+        },
+        {
+          "id": "m18",
+          "category": "PHRASE",
+          "text": "WILD GOOSE CHASE"
+        },
+        {
+          "id": "m19",
+          "category": "THING",
+          "text": "HORSE DRAWN CARRIAGE"
+        },
+        {
+          "id": "m20",
+          "category": "OCCUPATION",
+          "text": "TRAVEL AGENT"
+        }
+      ]
+    },
+    {
+      "id": "easy",
+      "name": "Easy",
+      "puzzles": [
+        {
+          "id": "e1",
+          "category": "PHRASE",
+          "text": "A PIECE OF CAKE"
+        },
+        {
+          "id": "e2",
+          "category": "PHRASE",
+          "text": "BEST FRIENDS FOREVER"
+        },
+        {
+          "id": "e3",
+          "category": "FOOD & DRINK",
+          "text": "CHOCOLATE CHIP COOKIES"
+        },
+        {
+          "id": "e4",
+          "category": "LIVING THING",
+          "text": "GOLDEN RETRIEVER"
+        },
+        {
+          "id": "e5",
+          "category": "PHRASE",
+          "text": "HOME SWEET HOME"
+        },
+        {
+          "id": "e6",
+          "category": "PHRASE",
+          "text": "JUMP FOR JOY"
+        },
+        {
+          "id": "e7",
+          "category": "FUN & GAMES",
+          "text": "KITE FLYING"
+        },
+        {
+          "id": "e8",
+          "category": "EVENT",
+          "text": "MOVIE NIGHT"
+        },
+        {
+          "id": "e9",
+          "category": "PLACE",
+          "text": "NEW YORK CITY"
+        },
+        {
+          "id": "e10",
+          "category": "THING",
+          "text": "OCEAN WAVES"
+        },
+        {
+          "id": "e11",
+          "category": "FOOD & DRINK",
+          "text": "PEANUT BUTTER"
+        },
+        {
+          "id": "e12",
+          "category": "LIVING THING",
+          "text": "QUICK BROWN FOX"
+        },
+        {
+          "id": "e13",
+          "category": "PLACE",
+          "text": "RAINBOW BRIDGE"
+        },
+        {
+          "id": "e14",
+          "category": "THING",
+          "text": "SUMMER BREEZE"
+        },
+        {
+          "id": "e15",
+          "category": "PHRASE",
+          "text": "UNDER THE SEA"
+        },
+        {
+          "id": "e16",
+          "category": "FUN & GAMES",
+          "text": "VIDEO GAMES"
+        },
+        {
+          "id": "e17",
+          "category": "LIVING THINGS",
+          "text": "WHITE TIGERS"
+        },
+        {
+          "id": "e18",
+          "category": "EVENT",
+          "text": "YOGA CLASS"
+        },
+        {
+          "id": "e19",
+          "category": "EVENT",
+          "text": "SOCCER PRACTICE"
+        },
+        {
+          "id": "e20",
+          "category": "PERSON",
+          "text": "BIG BROTHER"
+        }
+      ]
+    }
+  ]
+}
