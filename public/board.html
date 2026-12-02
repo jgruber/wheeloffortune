@@ -25,7 +25,9 @@
     <!-- Game play: board + scores -->
     <section id="play" class="play" hidden>
       <div class="category" id="category"></div>
-      <div class="board-grid" id="boardGrid"></div>
+      <div class="board-frame">
+        <div class="board-grid" id="boardGrid"></div>
+      </div>
 
       <div class="last-letter" id="lastLetter"></div>
       <div class="status" id="statusBanner"></div>
@@ -33,6 +35,12 @@
 
     <!-- scores strip, always visible when playing -->
     <section id="scores" class="scores" hidden></section>
+
+    <!-- Pick-a-letter countdown pie (10s after a spin lands on money) -->
+    <div class="turn-timer" id="turnTimer" hidden>
+      <div class="turn-timer-pie" id="turnTimerPie"></div>
+      <div class="turn-timer-sec" id="turnTimerSec">10</div>
+    </div>
 
     <!-- Wheel overlay (shown during spin) -->
     <div class="wheel-overlay" id="wheelOverlay" hidden>
@@ -42,6 +50,15 @@
         <div class="wheel-value" id="wheelValue"></div>
       </div>
     </div>
+
+    <!-- Game-over winner banner -->
+    <section id="winner" class="winner-overlay" hidden>
+      <div class="winner-inner">
+        <div class="winner-label">WINNER</div>
+        <div class="winner-name" id="winnerName">—</div>
+        <div class="winner-score" id="winnerScore">$0</div>
+      </div>
+    </section>
 
     <!-- Lightning round overlay -->
     <section id="lightning" class="lightning" hidden>

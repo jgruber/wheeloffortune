@@ -72,8 +72,10 @@
   });
   $spinBtn.addEventListener('click', () => socket.emit('player:spin', { slot }));
   $solveBtn.addEventListener('click', () => {
+    // Empty text is allowed — the player says their guess out loud and the host
+    // judges. The pending-solve banner on the board shows the typed text (if any)
+    // or just that this player is solving.
     const t = $solveInput.value.trim();
-    if (!t) return;
     if (WOF.state && WOF.state.phase === 'lightning') {
       socket.emit('player:lightningSolve', { slot, text: t });
     } else {
@@ -148,7 +150,10 @@
       for (let c = 0; c < 14; c++) {
         const d = document.createElement('div');
         d.className = 'cell';
-        if (c < colOffset || c >= 14 - colOffset || cache[r][c] == null) {
+        if (c < colOffset || c >= 14 - colOffset) {
+          // outside this row's cap — invisible so the row reads as 12 blocks.
+          d.classList.add('edge');
+        } else if (cache[r][c] == null) {
           d.classList.add('blank');
         } else if (/[A-Z]/.test(cache[r][c])) {
           if (revealed[r][c]) {
@@ -234,10 +239,13 @@
       typeof state.spunValue === 'number' ? '$' + state.spunValue.toLocaleString('en-US') :
       state.spunValue;
 
+    // Any player can attempt a solve during normal play — host hears the spoken
+    // answer and judges. Between rounds (activeSlot=null) nobody can solve. In
+    // the lightning round only the active lightning player may solve.
     $solveBtn.disabled =
-      !isActive || !state.current ||
+      !state.current || state.activeSlot == null ||
       (inLightning
-        ? !state.bonus || !state.bonus.picksRevealed || !!state.bonus.solved
+        ? (!isActive || !state.bonus || !state.bonus.picksRevealed || !!state.bonus.solved)
         : !!state.pendingSolve);
 
     $lightningCtrl.hidden = !inLightning;

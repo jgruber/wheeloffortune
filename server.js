@@ -141,6 +141,8 @@ function newRoom(code) {
     activeSlot: null,
     current: null, // { puzzleId, category, cache, revealed }
     round: { type: 'regular', roundNum: 1 },
+    totalRounds: 3,
+    winner: null, // { slot, name, totalScore } once game ends
     spunValue: null, // number | 'BANKRUPT' | 'LOSE_TURN'
     wheel: null, // { targetDeg, idx, startedAt }
     guessedLetters: [],
@@ -148,6 +150,8 @@ function newRoom(code) {
     pendingSolve: null, // { slot, text }
     bonus: null, // when phase==='lightning'
     message: null, // transient status message
+    turnTimer: null, // { expiresAt } — 10s pick-a-letter countdown
+    turnTimerId: null, // Node timeout handle, not serialized
     puzzles: loadPuzzles(),
   };
   rooms.set(code, room);
@@ -175,6 +179,9 @@ function publicState(room) {
     pendingSolve: room.pendingSolve,
     bonus: room.bonus,
     message: room.message,
+    turnTimer: room.turnTimer,
+    totalRounds: room.totalRounds,
+    winner: room.winner,
     puzzles: room.puzzles.map((p) => ({ id: p.id, category: p.category, text: p.text })),
     wheelLayout: WHEEL,
     config: { vowelCost: VOWEL_COST, lightningSeconds: LIGHTNING_SECONDS, rowCaps: ROW_CAPS },
@@ -185,6 +192,7 @@ function publicState(room) {
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/sounds', express.static(path.join(__dirname, 'sounds')));
 
 app.get('/qr', async (req, res) => {
   const data = String(req.query.data || '');
@@ -256,6 +264,44 @@ function clearTurnTransients(room) {
   room.spunValue = null;
   room.wheel = null;
   room.pendingSolve = null;
+  clearTurnTimer(room);
+}
+
+// 10-second countdown after a spin lands on a money value. Any guess, vowel
+// purchase, or solve attempt cancels it. On expiry the server advances the turn
+// just as if the player had guessed a wrong letter — the board's pie-chart UI
+// plays the buzzer locally when its visual timer hits zero.
+const TURN_TIMER_MS = 10000;
+function startTurnTimer(room) {
+  clearTurnTimer(room);
+  const expiresAt = Date.now() + TURN_TIMER_MS;
+  room.turnTimer = { expiresAt };
+  room.turnTimerId = setTimeout(() => {
+    if (!room.turnTimer || room.turnTimer.expiresAt !== expiresAt) return;
+    room.turnTimer = null;
+    room.turnTimerId = null;
+    setMsg(room, "Time's up!", 2500);
+    advanceTurn(room);
+    broadcast(room);
+  }, TURN_TIMER_MS);
+}
+function clearTurnTimer(room) {
+  if (room.turnTimerId) { clearTimeout(room.turnTimerId); room.turnTimerId = null; }
+  room.turnTimer = null;
+}
+
+function pickWinner(room) {
+  // Highest totalScore wins; ties broken by lowest slot number.
+  const active = room.players.slice(0, room.numPlayers);
+  let best = active[0];
+  for (let i = 1; i < active.length; i++) {
+    if (active[i].totalScore > best.totalScore) best = active[i];
+  }
+  return {
+    slot: active.indexOf(best),
+    name: best.name || `Player ${active.indexOf(best) + 1}`,
+    totalScore: best.totalScore,
+  };
 }
 
 function advanceTurn(room) {
@@ -282,9 +328,18 @@ function loadPuzzleIntoRoom(room, puzzleId) {
   room.wheel = null;
   room.pendingSolve = null;
   room.bonus = null;
+  // If we're coming back from a finished game, reset round + winner so the
+  // game plays through totalRounds again from scratch.
+  if (room.phase === 'over') {
+    room.winner = null;
+    room.round = { type: 'regular', roundNum: 1 };
+    room.players.forEach((pl) => { pl.totalScore = 0; });
+  }
   room.phase = 'playing';
   room.players.forEach((pl) => { pl.roundScore = 0; });
-  if (room.activeSlot === null) room.activeSlot = 0;
+  // Round-robin starter: round 1 → slot 0, round 2 → slot 1, …
+  // Host can still override via the "set active" dropdown AFTER load.
+  room.activeSlot = (room.round.roundNum - 1) % room.numPlayers;
   return { ok: true };
 }
 
@@ -324,6 +379,13 @@ io.on('connection', (socket) => {
     else broadcast(room);
   });
 
+  socket.on('host:setRounds', ({ totalRounds }) => {
+    const room = getRoom(socket.data.room);
+    const n = Math.min(10, Math.max(1, parseInt(totalRounds, 10) || 3));
+    room.totalRounds = n;
+    broadcast(room);
+  });
+
   socket.on('host:setActive', ({ slot }) => {
     const room = getRoom(socket.data.room);
     if (slot >= 0 && slot < room.numPlayers) {
@@ -346,14 +408,30 @@ io.on('connection', (socket) => {
     if (outcome === 'correct') {
       revealAll(room);
       const player = room.players[p.slot];
-      if (player) {
-        player.totalScore += player.roundScore;
-      }
+      // Solver banks their OWN round score (classic WoF scoring). If a player
+      // who hasn't earned anything this round solves, they bank $0 for it.
+      if (player) player.totalScore += player.roundScore;
       room.pendingSolve = null;
-      setMsg(room, `${(room.players[p.slot] && room.players[p.slot].name) || 'Player'} solved it!`, 4000);
-      // move to next round prep: clear round scores
+      clearTurnTimer(room);
+      setMsg(room, `${(player && player.name) || 'Player'} solved it!`, 4000);
       room.players.forEach((pl) => { pl.roundScore = 0; });
-      // keep activeSlot; host decides next
+      // Round is over — nobody is "active" until the host loads the next puzzle.
+      // Prevents the previous active player's spin/solve buttons from staying live.
+      room.activeSlot = null;
+      room.spunValue = null;
+      room.wheel = null;
+
+      // End-of-round: either advance to next round or finish the game.
+      if (room.round.roundNum >= room.totalRounds) {
+        const winner = pickWinner(room);
+        room.winner = winner;
+        room.phase = 'over';
+        room.current = null;
+        setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
+      } else {
+        room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
+        // host loads the next puzzle
+      }
     } else {
       room.pendingSolve = null;
       setMsg(room, 'Wrong solve attempt.');
@@ -390,6 +468,9 @@ io.on('connection', (socket) => {
     room.spunValue = null;
     room.wheel = null;
     room.bonus = null;
+    room.winner = null;
+    room.round = { type: 'regular', roundNum: 1 };
+    clearTurnTimer(room);
     broadcast(room);
   });
 
@@ -429,6 +510,10 @@ io.on('connection', (socket) => {
         setMsg(room, 'LOSE A TURN', 2500);
         advanceTurn(room);
         broadcast(room);
+      } else if (typeof room.spunValue === 'number') {
+        // Money value — give the player 10 seconds to pick a letter.
+        startTurnTimer(room);
+        broadcast(room);
       }
     }, 4100);
   });
@@ -445,6 +530,7 @@ io.on('connection', (socket) => {
       return;
     }
     room.guessedLetters.push(L);
+    clearTurnTimer(room);
     const count = revealLetter(room, L);
     if (count > 0) {
       const pl = room.players[slot];
@@ -474,6 +560,7 @@ io.on('connection', (socket) => {
     }
     pl.roundScore -= VOWEL_COST;
     room.guessedLetters.push(L);
+    clearTurnTimer(room);
     const count = revealLetter(room, L);
     if (count > 0) {
       room.lastGuess = { letter: L, count, outcome: 'correct' };
@@ -487,8 +574,12 @@ io.on('connection', (socket) => {
 
   socket.on('player:solve', ({ slot, text }) => {
     const room = getRoom(socket.data.room);
-    if (room.phase !== 'playing' || room.activeSlot !== slot) return;
+    // Any player may attempt a solve during normal play — host judges. Only
+    // one pending attempt at a time (whoever got in first).
+    if (room.phase !== 'playing') return;
     if (room.pendingSolve) return;
+    if (slot == null || !room.players[slot]) return;
+    clearTurnTimer(room);
     room.pendingSolve = { slot, text: String(text || '').slice(0, 80).toUpperCase() };
     broadcast(room);
   });

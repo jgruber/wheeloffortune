@@ -14,6 +14,7 @@ ENV NODE_ENV=production \
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json server.js ./
 COPY public ./public
+COPY sounds ./sounds
 
 # Seed puzzle file. At runtime the /app/data directory is mounted as a
 # volume; the entrypoint seeds it on first boot if it's empty.

@@ -17,6 +17,14 @@
   const $wheel = document.getElementById('wheel');
   const $wheelValue = document.getElementById('wheelValue');
 
+  const $turnTimer = document.getElementById('turnTimer');
+  const $turnTimerPie = document.getElementById('turnTimerPie');
+  const $turnTimerSec = document.getElementById('turnTimerSec');
+
+  const $winner = document.getElementById('winner');
+  const $winnerName = document.getElementById('winnerName');
+  const $winnerScore = document.getElementById('winnerScore');
+
   const $lightning = document.getElementById('lightning');
   const $lightningPlayer = document.getElementById('lightningPlayer');
   const $lightningTimer = document.getElementById('lightningTimer');
@@ -25,8 +33,169 @@
 
   let wheelBuilt = false;
   let lastWheelSpinKey = null;
+  let lastGuessKey = null;
+  let lastSpunOutcome = null; // 'BANKRUPT' | 'LOSE_TURN' | null — only plays once per spin
+  let lastPuzzleId = null;
+  let lastSolveMsg = null;
 
   const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
+
+  // ---------- audio ----------
+  // Primary SFX are mp3 files served from /sounds. Wheel clicks stay synthesized
+  // (Web Audio) because they need to be scheduled to the cubic-bezier easing
+  // of the wheel's 4s CSS transition — not feasible from a single mp3 clip.
+  // Both audio paths need a user gesture to unlock in modern browsers; a banner
+  // prompts the host to click once if autoplay isn't permitted.
+  const SFX = {
+    reveal:  new Audio('/sounds/Puzzle_reveal.mp3'),
+    ding:    new Audio('/sounds/Ding.mp3'),
+    buzzer:  new Audio('/sounds/Buzzer.mp3'),
+    solve:   new Audio('/sounds/Puzzle_solve.mp3'),
+    letters: new Audio('/sounds/Choose_letters.mp3'),
+    bad:     new Audio('/sounds/Bad.mp3'),
+    cheer:   new Audio('/sounds/cheer.mp3'),
+  };
+  Object.values(SFX).forEach((a) => { a.preload = 'auto'; });
+
+  let audioCtx = null;
+  let audioUnlocked = false;
+  let audioBanner = null;
+
+  function unlockAudio() {
+    // Unlock each HTMLAudioElement by touching play()/pause() under the gesture.
+    if (!audioUnlocked) {
+      Object.values(SFX).forEach((a) => {
+        const was = a.volume;
+        a.volume = 0;
+        const p = a.play();
+        if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; a.volume = was; })
+                          .catch(() => { a.volume = was; });
+      });
+      audioUnlocked = true;
+    }
+    // Also spin up Web Audio for wheel clicks.
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) { try { audioCtx = new AC(); } catch (_) {} }
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioBanner) { audioBanner.remove(); audioBanner = null; }
+    return true;
+  }
+
+  function showAudioHint() {
+    if (audioBanner) return;
+    audioBanner = document.createElement('div');
+    audioBanner.textContent = 'Click anywhere on the board to enable sound';
+    Object.assign(audioBanner.style, {
+      position: 'fixed', top: '12px', right: '12px',
+      background: '#e9c46a', color: '#211a04', padding: '8px 14px',
+      borderRadius: '8px', fontWeight: '700', cursor: 'pointer',
+      zIndex: '50', boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
+    });
+    audioBanner.addEventListener('click', unlockAudio);
+    document.body.appendChild(audioBanner);
+  }
+
+  ['click', 'keydown', 'touchstart'].forEach((ev) => {
+    window.addEventListener(ev, unlockAudio, { passive: true });
+  });
+  window.addEventListener('load', () => {
+    // Can't actually force autoplay; show the hint so the host knows to click.
+    showAudioHint();
+  });
+
+  function playSfx(key) {
+    const a = SFX[key];
+    if (!a) return;
+    try { a.currentTime = 0; } catch (_) {}
+    const p = a.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+
+  function playDing()     { playSfx('ding'); }
+  function playBuzzer()   { playSfx('buzzer'); }
+  function playReveal()   { playSfx('reveal'); }
+  function playSolve()    { playSfx('solve'); }
+  function playLetters()  { playSfx('letters'); }
+  function playBankrupt() { playSfx('bad'); }
+  function playLoseTurn() { playSfx('bad'); }
+  function playCheer()    { playSfx('cheer'); }
+
+  // Short noise burst through a low-pass filter — a non-tonal percussive "tick"
+  // like a wooden flapper hitting a peg. No oscillator / no frequency sweep,
+  // so dense clicks at the start of the spin don't fuse into a "boing" pitch.
+  let _clickBuf = null;
+  function getClickBuffer() {
+    if (!audioCtx) return null;
+    if (_clickBuf && _clickBuf.sampleRate === audioCtx.sampleRate) return _clickBuf;
+    const len = Math.floor(audioCtx.sampleRate * 0.04);
+    _clickBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = _clickBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    return _clickBuf;
+  }
+  function wheelClick(when, vol) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const t0 = audioCtx.currentTime + when;
+    const src = audioCtx.createBufferSource();
+    src.buffer = getClickBuffer();
+    const filt = audioCtx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.value = 650;   // keep only the low "thud" part of the noise
+    filt.Q.value = 0.9;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(vol * 1.6, t0);
+    gain.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.035);
+    src.connect(filt); filt.connect(gain); gain.connect(audioCtx.destination);
+    src.start(t0);
+    src.stop(t0 + 0.04);
+  }
+
+  // Cubic-bezier(0.17, 0.75, 0.2, 1) sampled for scheduling wheel-peg clicks over
+  // the 4-second CSS transition. For each 15° the wheel rotates, play one click.
+  function scheduleWheelClicks(targetDeg) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const durationSec = 4.0;
+    const samples = 500;
+    const curve = sampleBezier(0.17, 0.75, 0.2, 1, samples);
+    const degPerClick = 15;
+    let nextDeg = degPerClick;
+    for (let i = 0; i < samples; i++) {
+      const progress = curve[i];
+      const deg = targetDeg * progress;
+      while (deg >= nextDeg) {
+        const tNorm = i / (samples - 1);
+        const vol = 0.18 * (1 - tNorm * 0.55);
+        wheelClick(tNorm * durationSec, Math.max(vol, 0.06));
+        nextDeg += degPerClick;
+      }
+    }
+  }
+
+  function sampleBezier(x1, y1, x2, y2, outN) {
+    // Sample y for each uniform x in [0,1] on the CSS cubic-bezier.
+    const tN = 1200;
+    const xs = new Array(tN);
+    const ys = new Array(tN);
+    for (let i = 0; i < tN; i++) {
+      const t = i / (tN - 1);
+      const u = 1 - t;
+      xs[i] = 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t;
+      ys[i] = 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t;
+    }
+    const out = new Array(outN);
+    for (let i = 0; i < outN; i++) {
+      const x = i / (outN - 1);
+      let lo = 0, hi = tN - 1;
+      while (lo < hi - 1) {
+        const mid = (lo + hi) >> 1;
+        if (xs[mid] < x) lo = mid; else hi = mid;
+      }
+      out[i] = ys[lo];
+    }
+    return out;
+  }
 
   function playerPageUrl(slot) {
     const base = window.location.origin + '/player.html';
@@ -58,7 +227,12 @@
       $qrGrid.appendChild(card);
     }
     const readyCount = state.players.slice(0, state.numPlayers).filter((p) => p.ready).length;
-    $lobbyStatus.textContent = `${readyCount} of ${state.numPlayers} players ready.`;
+    if (readyCount < state.numPlayers) {
+      $lobbyStatus.textContent = `${readyCount} of ${state.numPlayers} players ready.`;
+    } else {
+      $lobbyStatus.textContent =
+        `All ${state.numPlayers} players ready — host: open /host.html and click "Load as regular" to start.`;
+    }
   }
 
   function cellIsPunctuation(ch) {
@@ -77,7 +251,9 @@
         const d = document.createElement('div');
         d.className = 'cell';
         if (c < colOffset || c >= 14 - colOffset) {
-          d.classList.add('blank');
+          // outside this row's cap — the board stays 14 wide so cell sizes line up,
+          // but these end cells are invisible so rows 1 & 4 read as 12 blocks.
+          d.classList.add('edge');
         } else if (!cache) {
           d.classList.add('blank');
         } else {
@@ -171,29 +347,16 @@
       path.setAttribute('stroke-width', '0.8');
       svg.appendChild(path);
 
-      // label — rotate the whole local frame to this wedge. In the rotated
-      // frame, position the label along the wedge's radial axis. Rotate the
-      // text +90 (CW) so it reads from the RIM inward (the $ sign ends up
-      // near the outer rim, matching the real Wheel of Fortune wheel).
       const g = document.createElementNS(SVG_NS, 'g');
       g.setAttribute('transform', `rotate(${mid})`);
 
-      const label = typeof v === 'number' ? '$' + v : v === 'LOSE_TURN' ? 'LOSE A TURN' : v;
-      const text = document.createElementNS(SVG_NS, 'text');
-      text.setAttribute('x', '0');
-      text.setAttribute('y', '-60'); // along the wedge axis, between hub and rim
-      text.setAttribute('transform', 'rotate(90, 0, -60)');
-      text.setAttribute('text-anchor', 'middle');
-      text.setAttribute('dominant-baseline', 'central');
-      text.setAttribute('fill', textColor);
-      text.setAttribute('font-family', '"Cooper Black", "Georgia Black", Impact, "Arial Black", serif');
-      text.setAttribute('font-weight', '900');
-      // Size by label length so BANKRUPT / LOSE A TURN fit the 15-deg wedge.
-      const size = label.length > 8 ? 6.5 : label.length > 5 ? 8 : 11;
-      text.setAttribute('font-size', String(size));
-      text.setAttribute('letter-spacing', '0.5');
-      text.textContent = label;
-      g.appendChild(text);
+      if (typeof v === 'number') {
+        drawMoneyLabel(g, v, textColor);
+      } else if (v === 'BANKRUPT') {
+        drawBankruptLabel(g, textColor);
+      } else if (v === 'LOSE_TURN') {
+        drawLoseTurnLabel(g, textColor);
+      }
       svg.appendChild(g);
     }
 
@@ -209,6 +372,87 @@
 
     $wheel.appendChild(svg);
     wheelBuilt = true;
+  }
+
+  // Labels on the classic WoF wheel are stacked along the radial axis, each
+  // character UPRIGHT in the wedge's local frame (top of the character points
+  // outward to the rim). In code that means we place each glyph at (0, y) with
+  // NO per-character rotation — the group's rotate(mid) already orients it to
+  // the wedge direction, and the glyph's natural "up" becomes "outward".
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const WHEEL_FONT = '"Cooper Black", "Georgia Black", Impact, "Arial Black", serif';
+
+  function wedgeChar(g, ch, x, y, size, color, letterSpacing) {
+    const t = document.createElementNS(SVG_NS, 'text');
+    t.setAttribute('x', String(x));
+    t.setAttribute('y', String(y));
+    t.setAttribute('text-anchor', 'middle');
+    t.setAttribute('dominant-baseline', 'central');
+    t.setAttribute('fill', color);
+    t.setAttribute('font-family', WHEEL_FONT);
+    t.setAttribute('font-weight', '900');
+    t.setAttribute('font-size', String(size));
+    if (letterSpacing != null) t.setAttribute('letter-spacing', String(letterSpacing));
+    t.textContent = ch;
+    g.appendChild(t);
+  }
+
+  // Stack characters radially from near-rim to near-hub, upright in wedge frame.
+  function stackRadial(g, chars, textColor, rimY, hubY, size) {
+    const n = chars.length;
+    const step = n > 1 ? (hubY - rimY) / (n - 1) : 0;
+    for (let i = 0; i < n; i++) {
+      wedgeChar(g, chars[i], 0, rimY + step * i, size, textColor);
+    }
+  }
+
+  // Label layout constants. The wheel viewBox is -100..100; wedge rim is at r=96,
+  // hub at r=26. All wedges use the SAME font sizes and per-character gaps —
+  // shorter labels naturally leave extra margin near the hub, matching the
+  // reference wheel where a 3-digit $500 has more empty space at the hub than
+  // a 4-digit $5000 (while the per-digit spacing stays constant).
+  const DOLLAR_SIZE = 7;
+  const DOLLAR_Y    = -89;   // just inside the rim
+  const DIGIT_SIZE  = 12;
+  const DIGIT_GAP   = 13;    // center-to-center along the radial axis
+  const DIGIT_FIRST_Y = -73; // first digit, same rim offset for every money wedge
+
+  const WORD_SIZE  = 8;      // BANKRUPT letters
+  const WORD_GAP   = 7.5;
+  const WORD_FIRST_Y = -85;
+
+  const TURN_SIZE = 10;
+  const TURN_GAP  = 10.5;
+
+  // Money: "$" at the rim, then each digit stacked radially upright.
+  function drawMoneyLabel(g, amount, textColor) {
+    const digits = String(amount).split('');
+    wedgeChar(g, '$', 0, DOLLAR_Y, DOLLAR_SIZE, textColor);
+    for (let i = 0; i < digits.length; i++) {
+      wedgeChar(g, digits[i], 0, DIGIT_FIRST_Y + i * DIGIT_GAP, DIGIT_SIZE, textColor);
+    }
+  }
+
+  // BANKRUPT: 8 letters stacked radially, uniform size, consistent gap.
+  function drawBankruptLabel(g, textColor) {
+    const letters = ['B','A','N','K','R','U','P','T'];
+    for (let i = 0; i < letters.length; i++) {
+      wedgeChar(g, letters[i], 0, WORD_FIRST_Y + i * WORD_GAP, WORD_SIZE, textColor);
+    }
+  }
+
+  // LOSE A TURN: "LOSE" small horizontal across the wedge near the rim, tiny
+  // "A" below it, then big T-U-R-N stacked radially down the wedge.
+  function drawLoseTurnLabel(g, textColor) {
+    wedgeChar(g, 'LOSE', 0, -88, 5.5, textColor, 0.3);
+    wedgeChar(g, 'A', 0, -79, 5, textColor);
+    const letters = ['T','U','R','N'];
+    const firstY = -67; // 4 letters at TURN_SIZE 10 with TURN_GAP 10.5 end at
+                        // y = -67 + 3*10.5 = -35.5 (bottom edge ~ -30.5, hub at -26)
+    for (let i = 0; i < letters.length; i++) {
+      wedgeChar(g, letters[i], 0, firstY + i * TURN_GAP, TURN_SIZE, textColor);
+    }
   }
 
   function wedgePath(r, startDeg, endDeg) {
@@ -230,6 +474,7 @@
     }
     if (state.wheel.startedAt === lastWheelSpinKey) return; // already animating
     lastWheelSpinKey = state.wheel.startedAt;
+    lastSpunOutcome = null; // allow bankrupt/lose-turn sound once the spin resolves
 
     $wheelOverlay.hidden = false;
     $wheelValue.classList.remove('show');
@@ -241,6 +486,7 @@
     void $wheel.offsetWidth;
     $wheel.style.transition = 'transform 4s cubic-bezier(0.17, 0.75, 0.2, 1)';
     $wheel.style.transform = `rotate(${state.wheel.targetDeg}deg)`;
+    scheduleWheelClicks(state.wheel.targetDeg);
     setTimeout(() => {
       const v = state.spunValue;
       $wheelValue.textContent =
@@ -271,7 +517,9 @@
     const parts = [];
     if (state.pendingSolve) {
       const pl = state.players[state.pendingSolve.slot];
-      parts.push(`${pl ? pl.name || 'Player' : 'Player'} is solving: "${state.pendingSolve.text}"`);
+      const name = pl ? pl.name || 'Player' : 'Player';
+      const t = state.pendingSolve.text;
+      parts.push(t ? `${name} is solving: "${t}"` : `${name} is solving…`);
     }
     if (state.message) parts.push(state.message);
     $statusBanner.textContent = parts.join(' · ');
@@ -346,5 +594,98 @@
     renderStatus(state);
     renderLightning(state);
     runWheel(state);
+    renderTurnTimer(state);
+    renderWinner(state);
+    playOutcomeSounds(state);
+  }
+
+  let lastWinnerSlot = null;
+  function renderWinner(state) {
+    if (state.phase === 'over' && state.winner) {
+      $winner.hidden = false;
+      $winnerName.textContent = state.winner.name;
+      $winnerScore.textContent = '$' + Number(state.winner.totalScore || 0).toLocaleString('en-US');
+      if (state.winner.slot !== lastWinnerSlot) {
+        lastWinnerSlot = state.winner.slot;
+        playCheer();
+      }
+    } else {
+      $winner.hidden = true;
+      lastWinnerSlot = null;
+    }
+  }
+
+  // Pick-a-letter 10s countdown pie. The server sets state.turnTimer when a spin
+  // resolves on a money value; clears it on any guess/vowel/solve or on expiry.
+  // Client animates locally against expiresAt (server's absolute timestamp) and
+  // plays Buzzer.mp3 the moment the visual hits zero — the server's own timeout
+  // will advance the turn a tick later.
+  let turnTimerRAF = null;
+  let turnTimerExpiryKey = null;
+  let turnTimerBuzzed = false;
+  function renderTurnTimer(state) {
+    const tt = state.turnTimer;
+    if (!tt) {
+      $turnTimer.hidden = true;
+      if (turnTimerRAF) { cancelAnimationFrame(turnTimerRAF); turnTimerRAF = null; }
+      turnTimerExpiryKey = null;
+      turnTimerBuzzed = false;
+      return;
+    }
+    if (tt.expiresAt !== turnTimerExpiryKey) {
+      turnTimerExpiryKey = tt.expiresAt;
+      turnTimerBuzzed = false;
+    }
+    $turnTimer.hidden = false;
+    function tick() {
+      const remaining = Math.max(0, tt.expiresAt - Date.now());
+      const fraction = remaining / 10000;
+      const whiteDeg = Math.max(0, Math.min(360, fraction * 360));
+      $turnTimerPie.style.background =
+        `conic-gradient(#fff 0deg ${whiteDeg}deg, #000 ${whiteDeg}deg 360deg)`;
+      $turnTimerSec.textContent = String(Math.ceil(remaining / 1000));
+      if (remaining <= 0) {
+        if (!turnTimerBuzzed) { playBuzzer(); turnTimerBuzzed = true; }
+        return;
+      }
+      turnTimerRAF = requestAnimationFrame(tick);
+    }
+    if (turnTimerRAF) cancelAnimationFrame(turnTimerRAF);
+    tick();
+  }
+
+  // Trigger ding/buzzer/reveal/solve on state transitions.
+  function playOutcomeSounds(state) {
+    // Puzzle reveal: new puzzle just loaded.
+    const puzzleId = state.current ? state.current.puzzleId : null;
+    if (puzzleId && puzzleId !== lastPuzzleId) playReveal();
+    lastPuzzleId = puzzleId;
+
+    // Puzzle solve: the server sets a "<name> solved it!" message on correct
+    // solve, or "Wrong solve attempt." on a wrong judge. Buzz on wrong.
+    const msg = state.message || '';
+    if (msg !== lastSolveMsg) {
+      if (/solved it/i.test(msg)) playSolve();
+      else if (/wrong solve/i.test(msg)) playBuzzer();
+      lastSolveMsg = msg;
+    }
+
+    // Letter guesses.
+    const lg = state.lastGuess;
+    const key = lg ? `${lg.letter}|${lg.count}|${lg.outcome}` : null;
+    if (key && key !== lastGuessKey) {
+      if (lg.outcome === 'correct') playDing();
+      else playBuzzer();
+    }
+    lastGuessKey = key;
+
+    // BANKRUPT / LOSE_TURN after the wheel visibly stops.
+    if (state.spunValue === 'BANKRUPT' && lastSpunOutcome !== 'BANKRUPT') {
+      lastSpunOutcome = 'BANKRUPT';
+      setTimeout(playBankrupt, 4000);
+    } else if (state.spunValue === 'LOSE_TURN' && lastSpunOutcome !== 'LOSE_TURN') {
+      lastSpunOutcome = 'LOSE_TURN';
+      setTimeout(playLoseTurn, 4000);
+    }
   }
 })();

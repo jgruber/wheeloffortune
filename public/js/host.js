@@ -4,6 +4,9 @@
   const socket = WOF.connect('host', null, onState);
 
   const $numPlayers = document.getElementById('numPlayers');
+  const $numRounds = document.getElementById('numRounds');
+  const $curRoundNum = document.getElementById('curRoundNum');
+  const $curTotalRounds = document.getElementById('curTotalRounds');
   const $resetGame = document.getElementById('resetGame');
   const $playersMini = document.getElementById('playersMini');
   const $puzzleSelect = document.getElementById('puzzleSelect');
@@ -31,6 +34,9 @@
 
   $numPlayers.addEventListener('change', () => {
     socket.emit('host:setPlayers', { numPlayers: parseInt($numPlayers.value, 10) });
+  });
+  $numRounds.addEventListener('change', () => {
+    socket.emit('host:setRounds', { totalRounds: parseInt($numRounds.value, 10) });
   });
   $resetGame.addEventListener('click', () => {
     if (confirm('Reset entire game (clears puzzle, scores, players\' ready state)?')) {
@@ -146,6 +152,9 @@
 
   function onState(state) {
     if (parseInt($numPlayers.value, 10) !== state.numPlayers) $numPlayers.value = state.numPlayers;
+    if (parseInt($numRounds.value, 10) !== state.totalRounds) $numRounds.value = state.totalRounds;
+    $curRoundNum.textContent = state.round ? state.round.roundNum : 1;
+    $curTotalRounds.textContent = state.totalRounds || 3;
     fillPuzzleSelect(state);
     fillSlotSelect(state);
     renderPlayersMini(state);
@@ -166,8 +175,11 @@
 
     if (state.pendingSolve) {
       const who = state.players[state.pendingSolve.slot];
-      $pendingSolve.innerHTML =
-        `<strong>${escapeHtml((who && who.name) || 'Player')}</strong> says: <em>"${escapeHtml(state.pendingSolve.text)}"</em>`;
+      const text = state.pendingSolve.text;
+      const nameStr = `<strong>${escapeHtml((who && who.name) || 'Player')}</strong>`;
+      $pendingSolve.innerHTML = text
+        ? `${nameStr} says: <em>"${escapeHtml(text)}"</em>`
+        : `${nameStr} is solving — listen for the answer, then judge.`;
       $pendingSolve.classList.add('has');
       $judgeCorrect.disabled = false;
       $judgeWrong.disabled = false;

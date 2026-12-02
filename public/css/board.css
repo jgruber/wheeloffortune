@@ -1,3 +1,12 @@
+body.board {
+  background: #000;
+  color: #f8fafc;
+  min-height: 100vh;
+}
+body.board .topbar {
+  background: rgba(0, 0, 0, 0.9);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
 body.board main {
   padding: 18px;
   max-width: 1600px;
@@ -50,34 +59,112 @@ body.board main {
 }
 .play { text-align: center; }
 
+/* ------- WoF-style board: gold cross frame + emerald trilons ------- */
+/* Geometry: wrap aspect = 44/14 (≈ 14.667 : 4.667 cells with ~1/3 cell gold padding).
+ * Clip-path cuts the 4 outer corners so rows 1 & 4 visibly show 12 blocks while
+ * rows 2 & 3 show 14 — the gold frame "steps out" at the middle band. */
+.board-frame {
+  position: relative;
+  max-width: 1500px;
+  margin: 0 auto;
+  aspect-ratio: 44 / 14;
+  background:
+    linear-gradient(
+      180deg,
+      #8a6020 0%,
+      #c89440 15%,
+      #f3cf6b 38%,
+      #fce79a 50%,
+      #f3cf6b 62%,
+      #c89440 85%,
+      #8a6020 100%
+    );
+  clip-path: polygon(
+    6.82% 0%, 93.18% 0%,
+    93.18% 28.57%, 100% 28.57%,
+    100% 71.43%, 93.18% 71.43%,
+    93.18% 100%, 6.82% 100%,
+    6.82% 71.43%, 0% 71.43%,
+    0% 28.57%, 6.82% 28.57%
+  );
+  filter: drop-shadow(0 6px 24px rgba(0,0,0,0.6));
+}
+.board-frame::before {
+  /* inner dark bevel line around the trilon grid */
+  content: '';
+  position: absolute;
+  top: 7.14%; bottom: 7.14%; left: 2.27%; right: 2.27%;
+  background: #05120a;
+  box-shadow:
+    inset 0 0 0 2px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 4px rgba(255, 255, 255, 0.08);
+  z-index: 0;
+}
+
 .board-grid {
+  position: absolute;
+  top: 7.14%; bottom: 7.14%; left: 2.27%; right: 2.27%;
   display: grid;
   grid-template-columns: repeat(14, 1fr);
-  gap: 4px;
-  padding: 18px;
-  background: var(--board-bg);
-  border: 2px solid rgba(0,0,0,0.6);
-  border-radius: 10px;
-  max-width: 1400px;
-  margin: 0 auto;
-  aspect-ratio: 14 / 4;
+  grid-template-rows: repeat(4, 1fr);
+  gap: 3px;
+  padding: 4px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  max-width: none;
+  margin: 0;
+  z-index: 1;
 }
 .cell {
-  background: var(--tile);
-  border-radius: 4px;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--tile-text);
-  font-family: Georgia, serif;
-  font-weight: 800;
+  color: #0b2d1a;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 900;
   font-size: clamp(1.2rem, 3.5vw, 3rem);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
   transition: background 0.3s;
 }
-.cell.blank { background: rgba(0,0,0,0.3); }       /* non-playable tile */
-.cell.unrevealed { background: var(--tile); }      /* has letter but hidden */
-.cell.revealed { background: var(--tile-active); } /* revealed letter */
-.cell.punctuation { background: var(--tile-active); } /* punctuation always shown */
+.cell.edge {
+  /* Outside this row's cap. Pure black — the stepped frame cutout above makes
+   * this spot already outside the gold shape, so the page black shows through. */
+  background: transparent;
+  border: none;
+}
+.cell.blank {
+  /* Space between words — empty trilon slot: subtle teal frame, no fill */
+  background: #0b2a1c;
+  box-shadow: inset 0 0 0 1px #0ea5a0;
+}
+.cell.unrevealed {
+  /* Emerald trilon with sunburst — faint white radial + repeating conic rays */
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,0.14) 0%, transparent 55%),
+    repeating-conic-gradient(
+      from 0deg at 50% 50%,
+      rgba(255,255,255,0.06) 0deg 6deg,
+      transparent 6deg 15deg
+    ),
+    radial-gradient(circle at 50% 50%, #1fb366 0%, #117c43 100%);
+  box-shadow:
+    inset 0 0 0 2px #2fd4c0,
+    inset 0 0 0 3px #0a2a1e,
+    0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.cell.revealed, .cell.punctuation {
+  background: #f1ead6;
+  color: #111;
+  box-shadow:
+    inset 0 0 0 2px #2fd4c0,
+    inset 0 0 0 3px #0a2a1e;
+  text-shadow: 0 1px 0 rgba(255,255,255,0.4);
+}
 .cell.hinted { background: var(--letter-highlight); color: var(--tile-active); }
 
 .last-letter {
@@ -125,6 +212,37 @@ body.board main {
 .score-card .name { font-weight: 700; font-size: 1.1rem; }
 .score-card .round { font-size: 1.6rem; color: var(--accent); font-weight: 800; }
 .score-card .total { color: var(--dim); font-size: 0.9rem; }
+
+/* ---------- turn timer (10s pick-a-letter pie) ---------- */
+.turn-timer[hidden] { display: none; }
+.turn-timer {
+  position: fixed;
+  top: 68px;
+  right: 24px;
+  width: 120px;
+  height: 120px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.turn-timer-pie {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: conic-gradient(#fff 360deg, #000 0deg);
+  border: 4px solid #e9c46a;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+}
+.turn-timer-sec {
+  position: absolute;
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: 2.4rem;
+  font-weight: 900;
+  color: #e9c46a;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 6px rgba(0,0,0,0.6);
+  pointer-events: none;
+}
 
 /* ---------- wheel overlay ---------- */
 /* The hidden HTML attribute is display:none without !important, so CSS
@@ -215,6 +333,40 @@ body.board main {
   text-align: center;
 }
 .wheel-value.show { opacity: 1; }
+
+/* ---------- winner overlay ---------- */
+.winner-overlay[hidden] { display: none; }
+.winner-overlay {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at center, #0d2b56 0%, #000 70%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 40;
+}
+.winner-inner { text-align: center; }
+.winner-label {
+  color: #e9c46a;
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: clamp(2rem, 6vw, 5rem);
+  letter-spacing: 8px;
+  text-shadow: 0 4px 16px rgba(0,0,0,0.9);
+}
+.winner-name {
+  color: #ffffff;
+  font-family: "Cooper Black", Georgia, serif;
+  font-weight: 900;
+  font-size: clamp(3rem, 12vw, 10rem);
+  margin: 12px 0;
+  text-shadow: 0 6px 24px rgba(233,196,106,0.6), 0 2px 4px rgba(0,0,0,0.9);
+}
+.winner-score {
+  color: #e9c46a;
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: clamp(2rem, 6vw, 5rem);
+  text-shadow: 0 3px 10px rgba(0,0,0,0.9);
+}
 
 /* ---------- lightning ---------- */
 .lightning {
