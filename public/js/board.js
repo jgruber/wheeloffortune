@@ -121,8 +121,9 @@
   }
 
   function buildWheel(values) {
+    const SVG_NS = 'http://www.w3.org/2000/svg';
     $wheel.innerHTML = '';
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('viewBox', '-100 -100 200 200');
     svg.setAttribute('width', '100%');
     svg.setAttribute('height', '100%');
@@ -135,9 +136,12 @@
     for (let i = 0; i < n; i++) {
       const start = (i - 0.5) * degPer;
       const end = (i + 0.5) * degPer;
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', wedgePath(99, start, end));
+      const mid = i * degPer; // 0 at top, increasing clockwise
       const v = values[i];
+
+      // wedge
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', wedgePath(99, start, end));
       let fill;
       if (v === 'BANKRUPT') fill = '#111';
       else if (v === 'LOSE_TURN') fill = '#2d3b4f';
@@ -147,23 +151,31 @@
       path.setAttribute('stroke-width', '0.5');
       svg.appendChild(path);
 
-      // label
-      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      const mid = (start + end) / 2;
-      const rad = (mid - 90) * (Math.PI / 180);
-      const lx = Math.cos(rad) * 68;
-      const ly = Math.sin(rad) * 68;
-      label.setAttribute('x', lx);
-      label.setAttribute('y', ly);
-      label.setAttribute('transform', `rotate(${mid} ${lx} ${ly})`);
-      label.setAttribute('fill', v === 'BANKRUPT' ? '#fff' : '#111');
-      label.setAttribute('font-family', 'Impact, sans-serif');
-      label.setAttribute('font-weight', '700');
-      label.setAttribute('font-size', '10');
-      label.setAttribute('text-anchor', 'middle');
-      label.setAttribute('dominant-baseline', 'central');
-      label.textContent = typeof v === 'number' ? '$' + v : v === 'LOSE_TURN' ? 'LOSE' : v;
-      svg.appendChild(label);
+      // label — rotate the whole local frame to this wedge, then the text at
+      // (0, -r) reads along the wedge's radial direction and follows the
+      // wedge as the wheel spins. On the right side it reads top-to-bottom;
+      // on the bottom it's upside down — classic Wheel of Fortune style.
+      const g = document.createElementNS(SVG_NS, 'g');
+      g.setAttribute('transform', `rotate(${mid})`);
+
+      const label = typeof v === 'number' ? '$' + v : v === 'LOSE_TURN' ? 'LOSE TURN' : v;
+      const text = document.createElementNS(SVG_NS, 'text');
+      text.setAttribute('x', '0');
+      text.setAttribute('y', '-62'); // hub ~0, rim ~99, place label ~60% out
+      // Rotate text -90 (CCW) in local frame so it reads outward from hub
+      // toward rim along the wedge's axis. Because the <g> is already rotated
+      // by `mid`, this produces text that radiates outward on every wedge.
+      text.setAttribute('transform', 'rotate(-90, 0, -62)');
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('dominant-baseline', 'central');
+      text.setAttribute('fill', v === 'BANKRUPT' ? '#fff' : '#111');
+      text.setAttribute('font-family', 'Impact, "Arial Black", sans-serif');
+      text.setAttribute('font-weight', '900');
+      text.setAttribute('font-size', label.length > 6 ? '8' : label.length > 4 ? '10' : '12');
+      text.setAttribute('letter-spacing', '0.5');
+      text.textContent = label;
+      g.appendChild(text);
+      svg.appendChild(g);
     }
     $wheel.appendChild(svg);
     wheelBuilt = true;
