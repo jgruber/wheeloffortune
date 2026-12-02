@@ -32,13 +32,13 @@
         <button id="resetGame" class="danger">Reset game</button>
         <button id="deleteRoom" class="danger">Delete room</button>
       </div>
-      <div class="row" style="align-items:flex-end">
-        <label style="flex:1;display:flex;flex-direction:column;gap:6px">
+      <div class="row">
+        <label style="flex:1">
           Change room passphrase:
           <input id="roomPassphrase" type="text" maxlength="64" autocomplete="off" placeholder="new passphrase" data-lpignore="true" data-1p-ignore="true" data-form-type="other" name="roomSecret" />
         </label>
         <button id="setPassphrase" class="primary" type="button">Save</button>
-        <span id="passLockStatus" class="hint" style="align-self:flex-end;padding-bottom:12px"></span>
+        <span id="passLockStatus" class="hint"></span>
       </div>
       <p class="hint">Players scan the QR codes shown on the main board.</p>
       <div class="players-mini" id="playersMini"></div>

@@ -24,11 +24,32 @@ body.host { color: var(--fg); }
   min-width: 0;
 }
 .card h2 { margin-bottom: 10px; font-size: 1.15rem; }
-.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.row + .row { margin-top: 10px; }
-.row > label { min-width: 0; }
+/* Rows align to the bottom so hints and buttons sit at the same baseline as
+   the stacked labels' input/select controls. */
+.row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.row + .row { margin-top: 12px; }
+/* A label in a row always stacks: dim caption on top, the full-width control
+   below with 6px between them. This gives every input its own breathing room
+   and lets the row's flex-end alignment put siblings next to the input itself,
+   not against the taller label-plus-input box. */
+.row > label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--dim);
+}
 .row > label input,
-.row > label select { width: 100%; }
+.row > label select {
+  width: 100%;
+  color: var(--fg);
+}
+/* Inline hints and non-label spans sit at the row's bottom edge. Nudge them
+   up so their text baseline matches the vertical center of neighbouring
+   buttons (whose internal padding is 10px top/bottom). */
+.row > .hint,
+.row > span.hint { padding-bottom: 10px; }
 /* A label styled "flex:1" should be able to shrink below its intrinsic width
    so its contents don't push the row off the right edge on small screens. */
 .row > label[style*="flex:1"] { min-width: 140px; flex: 1 1 140px !important; }
