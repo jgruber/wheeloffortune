@@ -1,32 +1,97 @@
 [
   {
     "id": "p1",
-    "category": "PHRASE",
-    "text": "A PIECE OF CAKE"
+    "category": "SLANG",
+    "text": "BUTTINSKY"
   },
   {
     "id": "p2",
-    "category": "THING",
-    "text": "SPINNING WHEEL"
+    "category": "LIVING THINGS",
+    "text": "BLOOMING MARIGOLDS"
   },
   {
     "id": "p3",
-    "category": "FUN & GAMES",
-    "text": "WHEEL OF FORTUNE"
+    "category": "PLACE",
+    "text": "VINTAGE BOUTIQUE"
   },
   {
     "id": "p4",
     "category": "PLACE",
-    "text": "THE GRAND CANYON"
+    "text": "ITALIAN BAKERY"
   },
   {
     "id": "p5",
-    "category": "PERSON",
-    "text": "PAT SAJAK"
+    "category": "LIVING THINGS",
+    "text": "BABY GROUNDHOGS"
   },
   {
-    "id": "pmx5kfjst",
-    "category": "TITLE",
-    "text": "PRESIDENT\nOF THE UNITED STATES OF AMERICA"
+    "id": "p6",
+    "category": "PEOPLE",
+    "text": "KINGS AND DUKES"
+  },
+  {
+    "id": "p7",
+    "category": "THING",
+    "text": "COWBOY OUTFIT"
+  },
+  {
+    "id": "p8",
+    "category": "PHRASE",
+    "text": "JUST A GLIMPSE"
+  },
+  {
+    "id": "p9",
+    "category": "OCCUPATION",
+    "text": "BAGGAGE HANDLER"
+  },
+  {
+    "id": "p10",
+    "category": "LIVING THING",
+    "text": "WILD BRONCO"
+  },
+  {
+    "id": "p11",
+    "category": "ON THE MAP",
+    "text": "WICHITA AND TOPEKA"
+  },
+  {
+    "id": "p12",
+    "category": "THING",
+    "text": "FLICKERING BULB"
+  },
+  {
+    "id": "p13",
+    "category": "PEOPLE",
+    "text": "BOYHOOD PALS"
+  },
+  {
+    "id": "p14",
+    "category": "EVENT",
+    "text": "VICTORY DANCE"
+  },
+  {
+    "id": "p15",
+    "category": "THINGS",
+    "text": "BASKETS AND HAMPERS"
+  },
+  {
+    "id": "p16",
+    "category": "PHRASE",
+    "text": "POSITIVE OUTCOME"
+  },
+  {
+    "id": "p17",
+    "category": "LIVING THING",
+    "text": "GIANT CYCLOPS"
+  },
+  {
+    "id": "p18",
+    "category": "WHAT ARE YOU DOING?",
+    "text": "GO WILD"
+  },
+  {
+    "id": "p19",
+    "category": "FOOD & DRINK",
+    "text": "PIPING HOT BROTH"
   }
 ]
