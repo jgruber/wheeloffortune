@@ -192,7 +192,8 @@ function makePlayers(n) {
 function newRoom(code) {
   const room = {
     code,
-    phase: 'lobby', // lobby | playing | lightning | over
+    // lobby | playing | lightning | speed | tossup | bonus | over
+    phase: 'lobby',
     numPlayers: 3,
     players: makePlayers(3),
     passphrase: DEFAULT_PASSPHRASE, // every room is locked; this is the initial value
@@ -207,6 +208,9 @@ function newRoom(code) {
     lastGuess: null, // { letter, count, outcome }
     pendingSolve: null, // { slot, text }
     bonus: null, // when phase==='lightning'
+    speed: null,  // when phase==='speed': { value, lockedOut: [slot...] }
+    tossup: null, // when phase==='tossup': { revealQueue, intervalId, lockedOut, award }
+    bonusRound: null, // when phase==='bonus': { puzzleId }
     message: null, // transient status message
     turnTimer: null, // { expiresAt } — 10s pick-a-letter countdown
     turnTimerId: null, // Node timeout handle, not serialized
@@ -237,6 +241,9 @@ function publicState(room) {
     lastGuess: room.lastGuess,
     pendingSolve: room.pendingSolve,
     bonus: room.bonus,
+    speed: room.speed ? { value: room.speed.value, lockedOut: room.speed.lockedOut } : null,
+    tossup: room.tossup ? { revealedCount: room.tossup.revealedCount, totalPositions: room.tossup.totalPositions, lockedOut: room.tossup.lockedOut, winner: room.tossup.winner, award: room.tossup.award } : null,
+    bonusRound: room.bonusRound ? { puzzleId: room.bonusRound.puzzleId, outcome: room.bonusRound.outcome } : null,
     message: room.message,
     turnTimer: room.turnTimer,
     totalRounds: room.totalRounds,
@@ -419,6 +426,127 @@ function advanceTurn(room) {
   if (room.activeSlot === null) room.activeSlot = 0;
   else room.activeSlot = (room.activeSlot + 1) % room.numPlayers;
   room.lastGuess = null;
+}
+
+// Generic countdown — like startTurnTimer but the caller supplies what happens
+// when it expires. Used by speed/tossup/bonus rounds instead of the "advance
+// turn" expiry that's baked into startTurnTimer.
+function startCountdown(room, ms, onExpire) {
+  clearTurnTimer(room);
+  const expiresAt = Date.now() + ms;
+  room.turnTimer = { expiresAt };
+  room.turnTimerId = setTimeout(() => {
+    if (!room.turnTimer || room.turnTimer.expiresAt !== expiresAt) return;
+    room.turnTimer = null;
+    room.turnTimerId = null;
+    try { onExpire(); } catch (_) {}
+  }, ms);
+}
+
+function currentAnswer(room) {
+  if (!room.current) return '';
+  const p = room.puzzles.find((x) => x.id === room.current.puzzleId);
+  return p ? normalizeAnswer(p.text) : '';
+}
+function normalizeAnswer(s) {
+  return String(s || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+// Every cell in the puzzle cache that holds an unrevealed letter — the pool
+// from which the toss-up round pulls its random reveal positions.
+function allLetterPositions(room) {
+  const positions = [];
+  if (!room.current) return positions;
+  const cache = room.current.cache;
+  const revealed = room.current.revealed;
+  for (let r = 0; r < cache.length; r++) {
+    for (let c = 0; c < cache[r].length; c++) {
+      if (cache[r][c] != null && !revealed[r][c]) positions.push([r, c]);
+    }
+  }
+  return positions;
+}
+
+// Pop the next random position and reveal just that one cell. Toss-up reveals
+// positions, not entire letters — if the word has multiple T's, each T gets
+// its own suspenseful reveal rather than popping in all at once.
+function revealOneTossupCell(room) {
+  const t = room.tossup;
+  if (!t || !room.current) return false;
+  if (!t.revealQueue.length) return false;
+  const [r, c] = t.revealQueue.shift();
+  if (room.current.revealed[r][c]) return false;
+  room.current.revealed[r][c] = true;
+  const L = room.current.cache[r][c];
+  if (L && !room.guessedLetters.includes(L)) room.guessedLetters.push(L);
+  t.revealedCount++;
+  return true;
+}
+
+function scheduleTossupReveal(room) {
+  const tick = () => {
+    const t = room.tossup;
+    if (!t || t.winner != null) return;
+    const did = revealOneTossupCell(room);
+    broadcast(room);
+    if (!did || !t.revealQueue.length) {
+      // All revealed with no solver → round ends.
+      if (t.winner == null) {
+        setMsg(room, 'No one solved the toss-up.', 4000);
+      }
+      clearTossupReveal(room);
+      broadcast(room);
+      return;
+    }
+    t.intervalId = setTimeout(tick, 1500);
+  };
+  const t = room.tossup;
+  if (!t) return;
+  t.intervalId = setTimeout(tick, 1200);
+}
+function clearTossupReveal(room) {
+  if (room.tossup && room.tossup.intervalId) {
+    clearTimeout(room.tossup.intervalId);
+    room.tossup.intervalId = null;
+  }
+}
+
+function startSpeedTurn(room) {
+  // Reset solve state and give the active player 10 seconds.
+  room.pendingSolve = null;
+  startCountdown(room, 10000, () => {
+    if (room.phase !== 'speed') return;
+    setMsg(room, "Time's up!", 1800);
+    advanceTurn(room);
+    // Preserve the speed round's locked value across turns.
+    if (room.speed) room.spunValue = room.speed.value;
+    startSpeedTurn(room);
+    broadcast(room);
+  });
+  if (room.speed) room.spunValue = room.speed.value;
+  broadcast(room);
+}
+
+function finishSpeedRound(room, solverSlot) {
+  clearTurnTimer(room);
+  room.players.forEach((pl) => { pl.roundScore = 0; });
+  room.activeSlot = null;
+  room.spunValue = null;
+  room.wheel = null;
+  room.speed = null;
+  // End of this puzzle's round — mirror the solve-success flow in host:judge
+  // so game progression (next round / game over) stays consistent.
+  if (room.round.roundNum >= room.totalRounds) {
+    const winner = pickWinner(room);
+    room.winner = winner;
+    room.phase = 'over';
+    room.current = null;
+    setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
+  } else {
+    room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
+    room.phase = 'playing';
+  }
+  broadcast(room);
 }
 
 function loadPuzzleIntoRoom(room, puzzleId) {
@@ -628,6 +756,10 @@ io.on('connection', (socket) => {
     room.spunValue = null;
     room.wheel = null;
     room.bonus = null;
+    clearTossupReveal(room);
+    room.tossup = null;
+    room.speed = null;
+    room.bonusRound = null;
     room.winner = null;
     room.round = { type: 'regular', roundNum: 1 };
     clearTurnTimer(room);
@@ -874,6 +1006,212 @@ io.on('connection', (socket) => {
     room.phase = 'playing';
     room.bonus = null;
     room.players.forEach((pl) => { pl.roundScore = 0; });
+    broadcast(room);
+  });
+
+  // ---------- speed round ----------
+  // The host starts a speed round. The wheel spins once to lock in a dollar
+  // value, then each player gets 10s to guess one letter or solve. Correct
+  // letter → award value * count and pass to next player; wrong, timeout, or
+  // wrong solve → pass to next player keeping the same value. Solves are
+  // auto-judged against the loaded puzzle text.
+  socket.on('host:startSpeedRound', (_, cb) => {
+    const room = getRoom(socket.data.room);
+    if (!room.current) { if (cb) cb({ ok: false, error: 'load_puzzle_first' }); return; }
+    if (room.phase === 'speed') { if (cb) cb({ ok: false, error: 'already_speed' }); return; }
+    // Spin until we get a money value (skip BANKRUPT / LOSE_TURN).
+    let spin = spinWheel();
+    for (let i = 0; i < 40 && typeof spin.value !== 'number'; i++) spin = spinWheel();
+    const value = typeof spin.value === 'number' ? spin.value : 500;
+    room.wheel = { targetDeg: spin.target, idx: spin.idx, startedAt: Date.now() };
+    room.spunValue = value;
+    room.pendingSolve = null;
+    broadcast(room);
+    const spinKey = room.wheel.startedAt;
+    // After the ~4s wheel animation, switch to speed phase and start the first
+    // player's 10s window.
+    setTimeout(() => {
+      if (!room.wheel || room.wheel.startedAt !== spinKey) return;
+      room.phase = 'speed';
+      room.speed = { value, lockedOut: [] };
+      if (room.activeSlot == null) room.activeSlot = 0;
+      setMsg(room, `Speed round — $${value} per letter!`, 3000);
+      startSpeedTurn(room);
+    }, 4100);
+    if (cb) cb({ ok: true });
+  });
+
+  socket.on('player:speedGuess', ({ slot, letter }) => {
+    const room = getRoom(socket.data.room);
+    if (room.phase !== 'speed' || room.activeSlot !== slot) return;
+    const L = String(letter || '').toUpperCase().slice(0, 1);
+    if (!/[A-Z]/.test(L) || room.guessedLetters.includes(L)) return;
+    room.guessedLetters.push(L);
+    clearTurnTimer(room);
+    const count = revealLetter(room, L);
+    if (count > 0) {
+      const pl = room.players[slot];
+      if (pl) pl.roundScore += room.speed.value * count;
+      room.lastGuess = { letter: L, count, outcome: 'correct' };
+      if (!hasHiddenLetters(room)) { finishSpeedRound(room, slot); return; }
+    } else {
+      room.lastGuess = { letter: L, count: 0, outcome: 'wrong' };
+      setMsg(room, `No ${L}'s.`, 2000);
+    }
+    advanceTurn(room);
+    startSpeedTurn(room);
+  });
+
+  socket.on('player:speedSolve', ({ slot, text }) => {
+    const room = getRoom(socket.data.room);
+    if (room.phase !== 'speed' || room.activeSlot !== slot) return;
+    const guess = normalizeAnswer(text);
+    const answer = currentAnswer(room);
+    clearTurnTimer(room);
+    if (guess && guess === answer) {
+      const pl = room.players[slot];
+      if (pl) pl.totalScore += pl.roundScore;
+      revealAll(room);
+      setMsg(room, `${(pl && pl.name) || 'Player'} solved it!`, 4000);
+      finishSpeedRound(room, slot);
+    } else {
+      setMsg(room, 'Wrong solve.', 2000);
+      advanceTurn(room);
+      startSpeedTurn(room);
+    }
+  });
+
+  // ---------- toss-up round ----------
+  socket.on('host:startTossup', ({ puzzleId, award }, cb) => {
+    const room = getRoom(socket.data.room);
+    if (puzzleId) {
+      const r = loadPuzzleIntoRoom(room, puzzleId);
+      if (!r.ok) { if (cb) cb({ ok: false, error: r.error }); return; }
+    }
+    if (!room.current) { if (cb) cb({ ok: false, error: 'load_puzzle_first' }); return; }
+    const positions = allLetterPositions(room);
+    // Shuffle positions so letters pop in at random spots across the board.
+    for (let i = positions.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [positions[i], positions[j]] = [positions[j], positions[i]];
+    }
+    room.phase = 'tossup';
+    room.activeSlot = null;
+    room.tossup = {
+      revealQueue: positions,
+      revealedCount: 0,
+      totalPositions: positions.length,
+      intervalId: null,
+      lockedOut: [],
+      winner: null,
+      award: typeof award === 'number' ? award : 1000,
+    };
+    setMsg(room, 'Toss-up — first to solve!', 2500);
+    scheduleTossupReveal(room);
+    broadcast(room);
+    if (cb) cb({ ok: true });
+  });
+
+  socket.on('player:tossupSolve', ({ slot, text }) => {
+    const room = getRoom(socket.data.room);
+    if (room.phase !== 'tossup') return;
+    const t = room.tossup;
+    if (!t || t.winner != null) return;
+    if (slot == null || !room.players[slot]) return;
+    if (t.lockedOut.includes(slot)) return;
+    const guess = normalizeAnswer(text);
+    const answer = currentAnswer(room);
+    if (guess && guess === answer) {
+      t.winner = slot;
+      clearTossupReveal(room);
+      revealAll(room);
+      const pl = room.players[slot];
+      if (pl) pl.totalScore += t.award;
+      setMsg(room, `${(pl && pl.name) || 'Player'} wins the toss-up! +$${t.award.toLocaleString('en-US')}`, 5000);
+    } else {
+      t.lockedOut.push(slot);
+      const pl = room.players[slot];
+      setMsg(room, `${(pl && pl.name) || 'Player'} is out — wrong solve.`, 2500);
+    }
+    broadcast(room);
+  });
+
+  socket.on('host:endTossup', () => {
+    const room = getRoom(socket.data.room);
+    clearTossupReveal(room);
+    room.tossup = null;
+    room.phase = 'playing';
+    broadcast(room);
+  });
+
+  // ---------- bonus round ----------
+  socket.on('host:startBonusRound', ({ puzzleId }, cb) => {
+    const room = getRoom(socket.data.room);
+    if (room.phase !== 'over' || !room.winner) {
+      if (cb) cb({ ok: false, error: 'bonus_requires_winner' });
+      return;
+    }
+    if (!puzzleId) { if (cb) cb({ ok: false, error: 'puzzle_required' }); return; }
+    const p = room.puzzles.find((x) => x.id === puzzleId);
+    if (!p) { if (cb) cb({ ok: false, error: 'puzzle_not_found' }); return; }
+    const laid = layoutPuzzle(p.text);
+    if (!laid.ok) { if (cb) cb({ ok: false, error: laid.error }); return; }
+    // Set up the board without touching winner / scores / round — the bonus
+    // round is tacked onto the finished game, not a new game.
+    room.current = {
+      puzzleId: p.id,
+      category: p.category,
+      cache: laid.cache,
+      revealed: newRevealedMatrix(),
+    };
+    room.spunValue = null;
+    room.wheel = null;
+    room.pendingSolve = null;
+    room.lastGuess = null;
+    for (const L of BONUS_PRE_REVEAL) revealLetter(room, L);
+    room.guessedLetters = BONUS_PRE_REVEAL.slice();
+    room.phase = 'bonus';
+    room.activeSlot = room.winner.slot;
+    room.bonusRound = { puzzleId, outcome: null };
+    setMsg(room, `${room.winner.name} — bonus round! 10 seconds to solve.`, 3500);
+    startCountdown(room, 10000, () => {
+      if (room.phase !== 'bonus' || !room.bonusRound || room.bonusRound.outcome) return;
+      room.bonusRound.outcome = 'timeout';
+      revealAll(room);
+      setMsg(room, "Time's up! Good try.", 4000);
+      broadcast(room);
+    });
+    broadcast(room);
+    if (cb) cb({ ok: true });
+  });
+
+  socket.on('player:bonusSolve', ({ slot, text }) => {
+    const room = getRoom(socket.data.room);
+    if (room.phase !== 'bonus' || room.activeSlot !== slot) return;
+    const b = room.bonusRound;
+    if (!b || b.outcome) return;
+    const guess = normalizeAnswer(text);
+    const answer = currentAnswer(room);
+    clearTurnTimer(room);
+    if (guess && guess === answer) {
+      b.outcome = 'win';
+      revealAll(room);
+      const pl = room.players[slot];
+      setMsg(room, `${(pl && pl.name) || 'Winner'} solved the bonus round!`, 6000);
+    } else {
+      b.outcome = 'lose';
+      revealAll(room);
+      setMsg(room, 'Wrong solve — bonus lost. Good try!', 4000);
+    }
+    broadcast(room);
+  });
+
+  socket.on('host:endBonusRound', () => {
+    const room = getRoom(socket.data.room);
+    clearTurnTimer(room);
+    room.bonusRound = null;
+    room.phase = 'over';
+    room.current = null;
     broadcast(room);
   });
 

@@ -32,12 +32,13 @@
         <button id="resetGame" class="danger">Reset game</button>
         <button id="deleteRoom" class="danger">Delete room</button>
       </div>
-      <div class="row">
-        <label style="flex:1">Change room passphrase:
+      <div class="row" style="align-items:flex-end">
+        <label style="flex:1;display:flex;flex-direction:column;gap:6px">
+          Change room passphrase:
           <input id="roomPassphrase" type="text" maxlength="64" autocomplete="off" placeholder="new passphrase" data-lpignore="true" data-1p-ignore="true" data-form-type="other" name="roomSecret" />
         </label>
         <button id="setPassphrase" class="primary" type="button">Save</button>
-        <span id="passLockStatus" class="hint"></span>
+        <span id="passLockStatus" class="hint" style="align-self:flex-end;padding-bottom:12px"></span>
       </div>
       <p class="hint">Players scan the QR codes shown on the main board.</p>
       <div class="players-mini" id="playersMini"></div>
@@ -99,6 +100,26 @@
       <div class="row">
         <button id="endLightning" class="ghost">End lightning round</button>
       </div>
+    </section>
+
+    <section class="card">
+      <h2>Special rounds</h2>
+      <p class="hint" id="specialRoundInfo">Load a puzzle first for speed; toss-up loads its own; bonus needs a game winner.</p>
+      <div class="row">
+        <button id="startSpeedRound" class="primary">Start speed round</button>
+        <span class="hint" id="speedInfo"></span>
+      </div>
+      <div class="row">
+        <select id="tossupPuzzle" style="flex:1"></select>
+        <button id="startTossup" class="primary">Start toss-up</button>
+        <button id="endTossup" class="ghost" hidden>End toss-up</button>
+      </div>
+      <div class="row">
+        <select id="bonusPuzzle" style="flex:1"></select>
+        <button id="startBonusRound" class="primary" disabled>Start bonus round</button>
+        <button id="endBonusRound" class="ghost" hidden>End bonus round</button>
+      </div>
+      <p class="hint" id="bonusStatus"></p>
     </section>
 
     <section class="card">

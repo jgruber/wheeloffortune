@@ -37,6 +37,7 @@
   let lastSpunOutcome = null; // 'BANKRUPT' | 'LOSE_TURN' | null — only plays once per spin
   let lastPuzzleId = null;
   let lastSolveMsg = null;
+  let lastTossupKey = null;
 
   const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
 
@@ -201,7 +202,16 @@
         $boardGrid.appendChild(d);
       }
     }
-    $category.textContent = state.current ? state.current.category : '';
+    // Prefix the category with the round type when we're in a special phase so
+    // the main board always shows which round is in play.
+    let catText = state.current ? state.current.category : '';
+    if (state.current) {
+      if (state.phase === 'speed' && state.speed) catText = `SPEED ROUND · $${state.speed.value.toLocaleString('en-US')} · ` + catText;
+      else if (state.phase === 'tossup') catText = 'TOSS-UP · ' + catText;
+      else if (state.phase === 'bonus') catText = 'BONUS ROUND · ' + catText;
+      else if (state.phase === 'lightning') catText = 'LIGHTNING · ' + catText;
+    }
+    $category.textContent = catText;
     $category.style.display = state.current ? '' : 'none';
   }
 
@@ -584,14 +594,24 @@
     if (puzzleId && puzzleId !== lastPuzzleId) playReveal();
     lastPuzzleId = puzzleId;
 
-    // Puzzle solve: the server sets a "<name> solved it!" message on correct
-    // solve, or "Wrong solve attempt." on a wrong judge. Buzz on wrong.
+    // Puzzle solve / win / lose messages — buzz on wrong, cheer-ish on win.
     const msg = state.message || '';
     if (msg !== lastSolveMsg) {
-      if (/solved it/i.test(msg)) playSolve();
-      else if (/wrong solve/i.test(msg)) playBuzzer();
+      if (/solved|wins the (toss-up|lightning) round|solved the bonus/i.test(msg)) playSolve();
+      else if (/wrong solve|bonus lost|lightning round failed/i.test(msg)) playBuzzer();
       else if (/time'?s up/i.test(msg)) playBuzzer();
+      else if (/no one solved/i.test(msg)) playBuzzer();
       lastSolveMsg = msg;
+    }
+
+    // Toss-up: each auto-revealed cell triggers the reveal sound. Keyed on
+    // revealedCount so we don't replay for the same cell.
+    if (state.tossup) {
+      const key = `${state.current && state.current.puzzleId}|${state.tossup.revealedCount}`;
+      if (lastTossupKey !== key && state.tossup.revealedCount > 0) playReveal();
+      lastTossupKey = key;
+    } else {
+      lastTossupKey = null;
     }
 
     // Letter guesses.

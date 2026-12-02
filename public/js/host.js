@@ -145,18 +145,49 @@
   $judgeLightningWrong.addEventListener('click', () => socket.emit('host:judgeLightning', { outcome: 'wrong' }));
   $endLightning.addEventListener('click', () => socket.emit('host:endLightning'));
 
+  const $startSpeedRound = document.getElementById('startSpeedRound');
+  const $speedInfo = document.getElementById('speedInfo');
+  const $tossupPuzzle = document.getElementById('tossupPuzzle');
+  const $startTossup = document.getElementById('startTossup');
+  const $endTossup = document.getElementById('endTossup');
+  const $bonusPuzzle = document.getElementById('bonusPuzzle');
+  const $startBonusRound = document.getElementById('startBonusRound');
+  const $endBonusRound = document.getElementById('endBonusRound');
+  const $bonusStatus = document.getElementById('bonusStatus');
+
+  $startSpeedRound.addEventListener('click', () => {
+    socket.emit('host:startSpeedRound', null, (res) => {
+      if (res && res.ok === false) alert('Cannot start speed round: ' + res.error);
+    });
+  });
+  $startTossup.addEventListener('click', () => {
+    const puzzleId = $tossupPuzzle.value;
+    if (!puzzleId) { alert('Pick a puzzle for the toss-up.'); return; }
+    socket.emit('host:startTossup', { puzzleId }, (res) => {
+      if (res && res.ok === false) alert('Cannot start toss-up: ' + res.error);
+    });
+  });
+  $endTossup.addEventListener('click', () => socket.emit('host:endTossup'));
+  $startBonusRound.addEventListener('click', () => {
+    const puzzleId = $bonusPuzzle.value;
+    if (!puzzleId) { alert('Pick a bonus puzzle.'); return; }
+    socket.emit('host:startBonusRound', { puzzleId }, (res) => {
+      if (res && res.ok === false) alert('Cannot start bonus round: ' + res.error);
+    });
+  });
+  $endBonusRound.addEventListener('click', () => socket.emit('host:endBonusRound'));
+
   function fillPuzzleSelect(state) {
-    const prev = $puzzleSelect.value;
-    $puzzleSelect.innerHTML = '';
-    for (const p of state.puzzles) {
-      const o = document.createElement('option');
-      o.value = p.id;
-      o.textContent = `[${p.category}] ${p.text}`;
-      $puzzleSelect.appendChild(o);
-    }
-    // Preserve selection only if the chosen puzzle still exists in the set.
-    if (prev && [...$puzzleSelect.options].some((o) => o.value === prev)) {
-      $puzzleSelect.value = prev;
+    for (const sel of [$puzzleSelect, $tossupPuzzle, $bonusPuzzle]) {
+      const prev = sel.value;
+      sel.innerHTML = '';
+      for (const p of state.puzzles) {
+        const o = document.createElement('option');
+        o.value = p.id;
+        o.textContent = `[${p.category}] ${p.text}`;
+        sel.appendChild(o);
+      }
+      if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
     }
   }
 
@@ -292,6 +323,32 @@
       $revealLightning.disabled = b.picksRevealed || b.picks.length < 4;
       $judgeLightningCorrect.disabled = !b.picksRevealed || !!b.solved;
       $judgeLightningWrong.disabled = !b.picksRevealed || !!b.solved;
+    }
+
+    // special-round controls
+    const inSpeed = state.phase === 'speed';
+    const inTossup = state.phase === 'tossup';
+    const inBonus = state.phase === 'bonus';
+    const gameOver = state.phase === 'over' && !!state.winner;
+    $startSpeedRound.disabled = inSpeed || inTossup || inBonus || !state.current || state.phase === 'lobby' || state.phase === 'over';
+    $speedInfo.textContent = inSpeed && state.speed
+      ? `Speed round live — $${fmt(state.speed.value)} per letter.`
+      : (state.current ? '' : 'Load a puzzle first.');
+    $startTossup.disabled = inSpeed || inTossup || inBonus || state.phase === 'over';
+    $endTossup.hidden = !inTossup;
+    $startBonusRound.disabled = !gameOver;
+    $endBonusRound.hidden = !inBonus;
+    if (inBonus && state.bonusRound) {
+      $bonusStatus.textContent = state.bonusRound.outcome
+        ? (state.bonusRound.outcome === 'win' ? 'Bonus round WON!' : 'Bonus round lost — good try.')
+        : 'Bonus round live — 10s countdown.';
+    } else if (inTossup && state.tossup) {
+      $bonusStatus.textContent =
+        state.tossup.winner != null
+          ? `Toss-up solved by ${(state.players[state.tossup.winner] && state.players[state.tossup.winner].name) || 'a player'}.`
+          : `Toss-up live — ${state.tossup.revealedCount}/${state.tossup.totalPositions} cells revealed.`;
+    } else {
+      $bonusStatus.textContent = gameOver ? 'Game over — bonus round available.' : '';
     }
   }
 

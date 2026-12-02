@@ -452,6 +452,60 @@ function mountMcp(app, { port, rooms }) {
   );
 
   mcp.registerTool(
+    'host_start_speed_round',
+    {
+      title: 'Start a speed round on the active puzzle',
+      description: "Auto-spins the wheel to lock in a dollar value, then switches to the speed round phase where each player gets 10s to guess one letter or solve. Correct letter → award and move to next player; wrong/timeout/wrong-solve → move to next keeping the same value. Spin button is disabled throughout. A puzzle must already be loaded. Returns once the round's first turn has started (~5s later).",
+      inputSchema: { room: z.string(), passphrase: z.string() },
+    },
+    async ({ room, passphrase }) => {
+      const code = sanitizeCode(room);
+      const _r = await runLoopback(port, code, { role: 'host', passphrase, waitMs: 5000 }, async (api) => {
+        return await api.request('host:startSpeedRound', null);
+      });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
+      if (_r.extra && _r.extra.ok === false) return errResult(_r.extra.error || 'start_failed');
+      return textResult(summarizeState(_r.state));
+    }
+  );
+
+  mcp.registerTool(
+    'host_start_tossup',
+    {
+      title: 'Start a toss-up round',
+      description: 'Loads the given puzzle and starts a toss-up: letters auto-reveal at random positions every ~1.5 seconds. First player to submit a correct solve wins the award (default $1000). A wrong solve locks that player out of the round; reveals continue. If all cells reveal with no winner, the round ends with nobody winning.',
+      inputSchema: { room: z.string(), passphrase: z.string(), puzzleId: z.string(), award: z.number().int().positive().optional() },
+    },
+    async ({ room, passphrase, puzzleId, award }) => {
+      const code = sanitizeCode(room);
+      const _r = await runLoopback(port, code, { role: 'host', passphrase, waitMs: 400 }, async (api) => {
+        return await api.request('host:startTossup', { puzzleId, award });
+      });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
+      if (_r.extra && _r.extra.ok === false) return errResult(_r.extra.error || 'start_failed');
+      return textResult(summarizeState(_r.state));
+    }
+  );
+
+  mcp.registerTool(
+    'host_start_bonus_round',
+    {
+      title: 'Start a bonus round for the game winner',
+      description: 'Only valid when the room is in phase=over with a winner. Loads the given puzzle, pre-reveals R/S/T/L/N/E, and gives the winner 10 seconds to solve. No money is awarded — just the fun. Timeout or wrong solve ends the bonus round.',
+      inputSchema: { room: z.string(), passphrase: z.string(), puzzleId: z.string() },
+    },
+    async ({ room, passphrase, puzzleId }) => {
+      const code = sanitizeCode(room);
+      const _r = await runLoopback(port, code, { role: 'host', passphrase, waitMs: 400 }, async (api) => {
+        return await api.request('host:startBonusRound', { puzzleId });
+      });
+      if (_r.joinError) return errResult(_r.joinError, { room: code });
+      if (_r.extra && _r.extra.ok === false) return errResult(_r.extra.error || 'start_failed');
+      return textResult(summarizeState(_r.state));
+    }
+  );
+
+  mcp.registerTool(
     'host_set_passphrase',
     {
       title: "Lock or unlock the room with a passphrase",
