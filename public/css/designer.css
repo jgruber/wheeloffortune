@@ -47,25 +47,56 @@
 
 .list ul {
   list-style: none;
-  padding: 0;
+  padding: 4px;
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 70vh;
-  overflow: auto;
-}
-.list li {
-  padding: 10px 12px;
-  background: var(--panel);
+  gap: 4px;
+  max-height: 72vh;
+  overflow-y: auto;
+  background: rgba(0,0,0,0.25);
   border: 1px solid var(--border);
   border-radius: 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
 }
-.list li:hover { filter: brightness(1.1); }
+.list ul::-webkit-scrollbar { width: 10px; }
+.list ul::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); border-radius: 5px; }
+.list ul::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; }
+.list ul::-webkit-scrollbar-thumb:hover { background: var(--dim); }
+
+.list li {
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .list li.active { outline: 2px solid var(--accent); }
-.list li .meta { color: var(--dim); font-size: 0.85rem; text-transform: uppercase; }
+.list li .puzzle-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  overflow: hidden;
+}
+.list li .puzzle-main .t {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list li .puzzle-main .meta {
+  color: var(--dim);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.list li button.small {
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  flex-shrink: 0;
+}

@@ -82,9 +82,32 @@
     for (const p of puzzles) {
       const li = document.createElement('li');
       li.dataset.id = p.id;
-      li.innerHTML =
-        `<div><div class="t">${escapeHtml(p.text)}</div><div class="meta">${escapeHtml(p.category)}</div></div>`;
-      li.addEventListener('click', () => loadPuzzle(p));
+      const main = document.createElement('div');
+      main.className = 'puzzle-main';
+      main.innerHTML =
+        `<span class="t">${escapeHtml(p.text)}</span><span class="meta">${escapeHtml(p.category)}</span>`;
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.className = 'primary small';
+      loadBtn.textContent = 'Load';
+      loadBtn.addEventListener('click', (e) => { e.stopPropagation(); loadPuzzle(p); });
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'danger small';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!confirm(`Delete "${p.text}"?`)) return;
+        socket.emit('designer:delete', { id: p.id }, (res) => {
+          if (res && res.ok) {
+            renderList(res.puzzles);
+            if (editingId === p.id) clearForm();
+          }
+        });
+      });
+      li.appendChild(main);
+      li.appendChild(loadBtn);
+      li.appendChild(delBtn);
       $list.appendChild(li);
     }
     highlightList();
