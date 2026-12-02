@@ -127,6 +127,10 @@ body.board main {
 .score-card .total { color: var(--dim); font-size: 0.9rem; }
 
 /* ---------- wheel overlay ---------- */
+/* The hidden HTML attribute is display:none without !important, so CSS
+ * display:flex on the base rule would override it. Keep the flex layout
+ * conditional on NOT being [hidden]. */
+.wheel-overlay[hidden] { display: none; }
 .wheel-overlay {
   position: fixed;
   inset: 0;

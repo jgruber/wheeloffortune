@@ -129,54 +129,84 @@
     svg.setAttribute('height', '100%');
     const n = values.length;
     const degPer = 360 / n;
+    // Vivid flat palette inspired by the classic Wheel of Fortune board.
     const palette = [
-      '#e11d48', '#f59e0b', '#fde047', '#22c55e', '#0ea5e9', '#6366f1',
-      '#ec4899', '#f97316', '#10b981', '#06b6d4', '#8b5cf6', '#ef4444',
+      '#f9d422', // yellow
+      '#e23b3b', // red
+      '#30c0d6', // cyan
+      '#f28a1a', // orange
+      '#b36df2', // purple
+      '#2fb64b', // green
+      '#f49bbf', // pink
+      '#3b7fe4', // blue
     ];
+    // Outer rim
+    const rim = document.createElementNS(SVG_NS, 'circle');
+    rim.setAttribute('cx', '0');
+    rim.setAttribute('cy', '0');
+    rim.setAttribute('r', '99');
+    rim.setAttribute('fill', '#111');
+    svg.appendChild(rim);
+
     for (let i = 0; i < n; i++) {
       const start = (i - 0.5) * degPer;
       const end = (i + 0.5) * degPer;
       const mid = i * degPer; // 0 at top, increasing clockwise
       const v = values[i];
 
-      // wedge
-      const path = document.createElementNS(SVG_NS, 'path');
-      path.setAttribute('d', wedgePath(99, start, end));
+      // wedge color
       let fill;
-      if (v === 'BANKRUPT') fill = '#111';
-      else if (v === 'LOSE_TURN') fill = '#2d3b4f';
+      let textColor = '#111';
+      if (v === 'BANKRUPT') { fill = '#111'; textColor = '#fff'; }
+      else if (v === 'LOSE_TURN') { fill = '#ffffff'; textColor = '#111'; }
+      else if (v === 5000) { fill = '#d9d9d9'; textColor = '#111'; } // silver sliver
       else fill = palette[i % palette.length];
+
+      // wedge path (slightly inset so we see the rim as an outer ring)
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', wedgePath(96, start, end));
       path.setAttribute('fill', fill);
-      path.setAttribute('stroke', '#000');
-      path.setAttribute('stroke-width', '0.5');
+      // thin white gap between wedges
+      path.setAttribute('stroke', '#ffffff');
+      path.setAttribute('stroke-width', '0.8');
       svg.appendChild(path);
 
-      // label — rotate the whole local frame to this wedge, then the text at
-      // (0, -r) reads along the wedge's radial direction and follows the
-      // wedge as the wheel spins. On the right side it reads top-to-bottom;
-      // on the bottom it's upside down — classic Wheel of Fortune style.
+      // label — rotate the whole local frame to this wedge. In the rotated
+      // frame, position the label along the wedge's radial axis. Rotate the
+      // text +90 (CW) so it reads from the RIM inward (the $ sign ends up
+      // near the outer rim, matching the real Wheel of Fortune wheel).
       const g = document.createElementNS(SVG_NS, 'g');
       g.setAttribute('transform', `rotate(${mid})`);
 
-      const label = typeof v === 'number' ? '$' + v : v === 'LOSE_TURN' ? 'LOSE TURN' : v;
+      const label = typeof v === 'number' ? '$' + v : v === 'LOSE_TURN' ? 'LOSE A TURN' : v;
       const text = document.createElementNS(SVG_NS, 'text');
       text.setAttribute('x', '0');
-      text.setAttribute('y', '-62'); // hub ~0, rim ~99, place label ~60% out
-      // Rotate text -90 (CCW) in local frame so it reads outward from hub
-      // toward rim along the wedge's axis. Because the <g> is already rotated
-      // by `mid`, this produces text that radiates outward on every wedge.
-      text.setAttribute('transform', 'rotate(-90, 0, -62)');
+      text.setAttribute('y', '-60'); // along the wedge axis, between hub and rim
+      text.setAttribute('transform', 'rotate(90, 0, -60)');
       text.setAttribute('text-anchor', 'middle');
       text.setAttribute('dominant-baseline', 'central');
-      text.setAttribute('fill', v === 'BANKRUPT' ? '#fff' : '#111');
-      text.setAttribute('font-family', 'Impact, "Arial Black", sans-serif');
+      text.setAttribute('fill', textColor);
+      text.setAttribute('font-family', '"Cooper Black", "Georgia Black", Impact, "Arial Black", serif');
       text.setAttribute('font-weight', '900');
-      text.setAttribute('font-size', label.length > 6 ? '8' : label.length > 4 ? '10' : '12');
+      // Size by label length so BANKRUPT / LOSE A TURN fit the 15-deg wedge.
+      const size = label.length > 8 ? 6.5 : label.length > 5 ? 8 : 11;
+      text.setAttribute('font-size', String(size));
       text.setAttribute('letter-spacing', '0.5');
       text.textContent = label;
       g.appendChild(text);
       svg.appendChild(g);
     }
+
+    // Big teal hub
+    const hub = document.createElementNS(SVG_NS, 'circle');
+    hub.setAttribute('cx', '0');
+    hub.setAttribute('cy', '0');
+    hub.setAttribute('r', '26');
+    hub.setAttribute('fill', '#3cc7a7');
+    hub.setAttribute('stroke', '#111');
+    hub.setAttribute('stroke-width', '1');
+    svg.appendChild(hub);
+
     $wheel.appendChild(svg);
     wheelBuilt = true;
   }
