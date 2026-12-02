@@ -113,20 +113,35 @@ function layoutPuzzle(text) {
       rows[r].push(w);
     }
   }
-  // center each row within the 14-wide grid using the row's own capacity
-  const cache = rows.map((wordsInRow, i) => {
-    const cap = ROW_CAPS[i];
+  // Vertical centering: a 1- or 2-line puzzle looks lopsided packed into the
+  // top rows. Shift content into the middle rows — both of which are 14 wide,
+  // so a line packed into a 12-wide outer row still fits. Leave 3- and 4-row
+  // layouts alone (no clean way to center 3 without risking overflow into the
+  // 12-wide bottom row).
+  const filled = rows.map((w) => w.length > 0);
+  const numRows = filled.filter(Boolean).length;
+  let placements;
+  if (numRows === 1) {
+    placements = [[rows[filled.indexOf(true)], 1]]; // [sourceWords, targetRowIndex]
+  } else if (numRows === 2) {
+    const srcIdxs = filled.map((f, i) => f ? i : -1).filter((i) => i !== -1);
+    placements = [[rows[srcIdxs[0]], 1], [rows[srcIdxs[1]], 2]];
+  } else {
+    placements = rows.map((w, i) => [w, i]);
+  }
+
+  const cache = [0, 1, 2, 3].map(() => new Array(14).fill(null));
+  for (const [wordsInRow, targetRow] of placements) {
+    const cap = ROW_CAPS[targetRow];
     const line = wordsInRow.join(' ');
     const pad = cap - line.length;
     const leftPad = Math.floor(pad / 2);
-    const row = new Array(14).fill(null);
     const colOffset = (14 - cap) / 2; // 1 for top/bottom, 0 for middle
     for (let c = 0; c < line.length; c++) {
       const ch = line[c];
-      if (ch !== ' ') row[colOffset + leftPad + c] = ch;
+      if (ch !== ' ') cache[targetRow][colOffset + leftPad + c] = ch;
     }
-    return row;
-  });
+  }
   return { ok: true, cache };
 }
 
