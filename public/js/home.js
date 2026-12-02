@@ -3,6 +3,7 @@
   const STORAGE_KEY = 'wof:lastRoom';
 
   const $roomInput = document.getElementById('roomInput');
+  const $passphraseInput = document.getElementById('passphraseInput');
   const $roomForm = document.getElementById('roomForm');
   const $activeDisplay = document.getElementById('activeRoomDisplay');
   const $roomList = document.getElementById('roomList');
@@ -41,6 +42,15 @@
     highlightActive(room);
   }
 
+  // For a locked room, ask once up-front and stash the passphrase under the
+  // per-room key client.js reads on each page.
+  function promptAndStorePassphrase(code) {
+    const p = prompt(`Room "${code}" is locked. Enter the passphrase:`);
+    if (p == null) return false;
+    try { localStorage.setItem('wof:pass:' + code, p); } catch (_) {}
+    return true;
+  }
+
   function highlightActive(room) {
     [...$roomList.querySelectorAll('li')].forEach((li) => {
       li.classList.toggle('active', li.dataset.code === room);
@@ -51,7 +61,12 @@
     e.preventDefault();
     const room = sanitize($roomInput.value);
     if (!room) return;
+    const pass = $passphraseInput.value;
+    if (pass) {
+      try { localStorage.setItem('wof:pass:' + room, pass); } catch (_) {}
+    }
     setActiveRoom(room);
+    $passphraseInput.value = '';
   });
 
   $refresh.addEventListener('click', loadRooms);
@@ -68,16 +83,24 @@
     for (const r of rooms) {
       const li = document.createElement('li');
       li.dataset.code = r.code;
+      li.dataset.locked = r.hasPassphrase ? '1' : '';
       const main = document.createElement('div');
       main.className = 'room-info';
+      const lockIcon = r.hasPassphrase ? '<span class="lock" title="passphrase required">🔒</span> ' : '';
       main.innerHTML =
-        `<span class="code">${r.code}</span>` +
+        `<span class="code">${lockIcon}${r.code}</span>` +
         `<span class="meta">${r.phase} · ${r.playersJoined}/${r.numPlayers} players · round ${r.round}/${r.totalRounds}</span>`;
       const useBtn = document.createElement('button');
       useBtn.type = 'button';
       useBtn.className = 'primary small';
       useBtn.textContent = 'Use';
-      useBtn.addEventListener('click', () => setActiveRoom(r.code));
+      useBtn.addEventListener('click', () => {
+        // Every room is locked. Use a stored passphrase if we have one;
+        // otherwise prompt and stash it.
+        const have = (() => { try { return localStorage.getItem('wof:pass:' + r.code); } catch (_) { return null; }})();
+        if (!have && !promptAndStorePassphrase(r.code)) return;
+        setActiveRoom(r.code);
+      });
       li.appendChild(main);
       li.appendChild(useBtn);
       $roomList.appendChild(li);

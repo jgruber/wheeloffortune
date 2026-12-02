@@ -9,6 +9,9 @@
   const $curTotalRounds = document.getElementById('curTotalRounds');
   const $resetGame = document.getElementById('resetGame');
   const $endGame = document.getElementById('endGame');
+  const $roomPassphrase = document.getElementById('roomPassphrase');
+  const $setPassphrase = document.getElementById('setPassphrase');
+  const $passLockStatus = document.getElementById('passLockStatus');
   const $playersMini = document.getElementById('playersMini');
   const $puzzleSelect = document.getElementById('puzzleSelect');
   const $setSelect = document.getElementById('setSelect');
@@ -49,6 +52,27 @@
     if (confirm('End the game now? The current leader is declared the winner.')) {
       socket.emit('host:endGame');
     }
+  });
+  $setPassphrase.addEventListener('click', () => {
+    const val = $roomPassphrase.value.trim();
+    if (!val) {
+      $passLockStatus.textContent = 'Passphrase cannot be empty.';
+      $passLockStatus.classList.add('error');
+      return;
+    }
+    socket.emit('host:setPassphrase', { passphrase: val }, (res) => {
+      if (!res || res.ok === false) {
+        $passLockStatus.textContent = (res && res.error) || 'Failed to save';
+        $passLockStatus.classList.add('error');
+        return;
+      }
+      $passLockStatus.classList.remove('error');
+      $passLockStatus.textContent = 'Updated.';
+      // Keep this host's local copy up to date so navigating away and back
+      // (board, designer, etc.) doesn't lock us out of our own room.
+      try { localStorage.setItem('wof:pass:' + WOF.room, val); } catch (_) {}
+      $roomPassphrase.value = '';
+    });
   });
   $setSelect.addEventListener('change', () => {
     const setId = $setSelect.value;
@@ -186,6 +210,8 @@
     if (parseInt($numRounds.value, 10) !== state.totalRounds) $numRounds.value = state.totalRounds;
     $curRoundNum.textContent = state.round ? state.round.roundNum : 1;
     $curTotalRounds.textContent = state.totalRounds || 3;
+    // Every room is always locked now — status line just indicates current state.
+    if (!$passLockStatus.classList.contains('error')) $passLockStatus.textContent = 'Locked.';
     fillPuzzleSelect(state);
     fillSlotSelect(state);
     // If the puzzle list changed (set switch, add or delete), refresh the set

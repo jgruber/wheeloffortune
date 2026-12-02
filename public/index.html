@@ -22,8 +22,13 @@
           Room name
           <input id="roomInput" type="text" maxlength="24" placeholder="e.g. FRIDAY" autocomplete="off" />
         </label>
+        <label>
+          Passphrase
+          <input id="passphraseInput" type="text" maxlength="64" placeholder="(leave blank for default)" autocomplete="off" />
+        </label>
         <button type="submit" class="primary">Use this room</button>
       </form>
+      <p class="hint" style="margin:-4px 0 10px">Every room needs a passphrase to join. Players who scan the QR code on the main board don't need to type it.</p>
       <div class="room-list-wrap">
         <div class="room-list-header">
           <span>Existing rooms</span>

@@ -10,11 +10,13 @@
     "smoke": "node test/smoke.js"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "express": "^4.19.2",
     "qrcode": "^1.5.3",
-    "socket.io": "^4.7.5"
+    "socket.io": "^4.7.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "socket.io-client": "^4.7.5"
+    "socket.io-client": "^4.8.4"
   }
 }

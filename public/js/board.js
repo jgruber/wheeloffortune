@@ -121,7 +121,13 @@
 
   function playerPageUrl(slot) {
     const base = window.location.origin + '/player.html';
-    return base + '?room=' + encodeURIComponent(WOF.room) + '&slot=' + slot;
+    // The board knows the room's passphrase (it had to supply one to join),
+    // so bake it into the QR URL. The player page strips the param out of
+    // their browser URL as soon as it reads it, then stores it in localStorage.
+    const pass = WOF.getPassphrase ? WOF.getPassphrase() : '';
+    let url = base + '?room=' + encodeURIComponent(WOF.room) + '&slot=' + slot;
+    if (pass) url += '&pass=' + encodeURIComponent(pass);
+    return url;
   }
 
   function renderLobby(state) {

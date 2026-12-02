@@ -25,6 +25,11 @@ const { Server } = require('socket.io');
 const PUZZLE_FILE = path.join(__dirname, 'puzzles.json');
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const DEFAULT_ROOM = 'WHEEL';
+// Every room (including DEFAULT_ROOM) has a passphrase. For WHEEL and for any
+// newly-auto-created room the passphrase comes from WHEEL_DEFAULT_PASSPHRASE,
+// or falls back to 'wheel' when that env var isn't set. The host can change
+// a room's passphrase at runtime through host:setPassphrase.
+const DEFAULT_PASSPHRASE = process.env.WHEEL_DEFAULT_PASSPHRASE || 'wheel';
 
 // ---------- puzzle persistence ----------
 // Disk layout: { activeSetId, sets: [{ id, name, puzzles: [{id,category,text}] }] }.
@@ -175,6 +180,7 @@ function newRoom(code) {
     phase: 'lobby', // lobby | playing | lightning | over
     numPlayers: 3,
     players: makePlayers(3),
+    passphrase: DEFAULT_PASSPHRASE, // every room is locked; this is the initial value
     activeSlot: null,
     current: null, // { puzzleId, category, cache, revealed }
     round: { type: 'regular', roundNum: 1 },
@@ -206,6 +212,7 @@ function publicState(room) {
     phase: room.phase,
     numPlayers: room.numPlayers,
     players: room.players,
+    hasPassphrase: !!room.passphrase,
     activeSlot: room.activeSlot,
     current: room.current,
     round: room.round,
@@ -254,6 +261,7 @@ app.get('/api/rooms', (req, res) => {
     playersJoined: r.players.slice(0, r.numPlayers).filter((p) => p.joined).length,
     round: r.round ? r.round.roundNum : 1,
     totalRounds: r.totalRounds,
+    hasPassphrase: !!r.passphrase,
   }));
   list.sort((a, b) => a.code.localeCompare(b.code));
   res.json({ rooms: list });
@@ -399,14 +407,44 @@ io.on('connection', (socket) => {
   socket.data.role = null;
   socket.data.slot = null;
 
-  socket.on('join', ({ code, role, slot }, cb) => {
-    const room = getRoom(code);
+  socket.on('join', ({ code, role, slot, passphrase }, cb) => {
+    const wanted = (code || DEFAULT_ROOM).toUpperCase();
+    const supplied = String(passphrase || '');
+    // Existing room: must match its stored passphrase. New room: created with
+    // the caller's passphrase if they supplied one, otherwise the server-wide
+    // default, so the first joiner effectively sets it.
+    const existing = rooms.get(wanted);
+    if (existing) {
+      if (existing.passphrase !== supplied) {
+        if (cb) cb({ ok: false, error: 'passphrase_required', code: wanted });
+        return;
+      }
+    }
+    const room = getRoom(wanted);
+    if (!existing && supplied) {
+      // First joiner is creating this room — adopt their passphrase.
+      room.passphrase = supplied;
+    }
     socket.join(room.code);
     socket.data.room = room.code;
     socket.data.role = role;
     socket.data.slot = typeof slot === 'number' ? slot : null;
     if (cb) cb({ ok: true, code: room.code });
     broadcast(room);
+  });
+
+  // Host changes the room's passphrase. Every room has one, so an empty value
+  // is refused — a locked room can only be re-keyed, not unlocked.
+  socket.on('host:setPassphrase', ({ passphrase }, cb) => {
+    const room = getRoom(socket.data.room);
+    const pp = String(passphrase || '').trim().slice(0, 64);
+    if (!pp) {
+      if (cb) cb({ ok: false, error: 'Passphrase cannot be empty.' });
+      return;
+    }
+    room.passphrase = pp;
+    broadcast(room);
+    if (cb) cb({ ok: true, hasPassphrase: true });
   });
 
   // ---------- host controls ----------
@@ -874,13 +912,21 @@ io.on('connection', (socket) => {
   });
 });
 
+// MCP: lets an external agent list rooms and play as host, player, or designer.
+// Mounted at POST /mcp (Streamable HTTP, stateless). Tool handlers reach back
+// into this process as Socket.IO loopback clients so every action goes through
+// the same handlers the human UI uses.
+const { mountMcp } = require('./mcp-game');
+mountMcp(app, { port: PORT, rooms });
+
 if (require.main === module) {
   server.listen(PORT, () => {
     // create the default room on boot
     getRoom(DEFAULT_ROOM);
     console.log(`[wheel] listening on http://localhost:${PORT}`);
     console.log(`[wheel] default room code: ${DEFAULT_ROOM}`);
+    console.log(`[wheel] MCP endpoint: http://localhost:${PORT}/mcp`);
   });
 }
 
-module.exports = { app, server, io, layoutPuzzle, spinWheel, WHEEL };
+module.exports = { app, server, io, layoutPuzzle, spinWheel, WHEEL, rooms };

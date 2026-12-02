@@ -12,7 +12,7 @@ ENV NODE_ENV=production \
 
 # App code
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json package-lock.json server.js ./
+COPY package.json package-lock.json server.js mcp-game.js ./
 COPY public ./public
 COPY sounds ./sounds
 
