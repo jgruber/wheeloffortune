@@ -617,24 +617,21 @@
 
   // Pick-a-letter 10s countdown pie. The server sets state.turnTimer when a spin
   // resolves on a money value; clears it on any guess/vowel/solve or on expiry.
-  // Client animates locally against expiresAt (server's absolute timestamp) and
-  // plays Buzzer.mp3 the moment the visual hits zero — the server's own timeout
-  // will advance the turn a tick later.
+  // Client animates locally against expiresAt (server's absolute timestamp);
+  // the buzzer at expiry is driven by the "Time's up!" broadcast message (see
+  // playOutcomeSounds) rather than by this RAF, which the broadcast cancels.
   let turnTimerRAF = null;
   let turnTimerExpiryKey = null;
-  let turnTimerBuzzed = false;
   function renderTurnTimer(state) {
     const tt = state.turnTimer;
     if (!tt) {
       $turnTimer.hidden = true;
       if (turnTimerRAF) { cancelAnimationFrame(turnTimerRAF); turnTimerRAF = null; }
       turnTimerExpiryKey = null;
-      turnTimerBuzzed = false;
       return;
     }
     if (tt.expiresAt !== turnTimerExpiryKey) {
       turnTimerExpiryKey = tt.expiresAt;
-      turnTimerBuzzed = false;
     }
     $turnTimer.hidden = false;
     function tick() {
@@ -644,10 +641,7 @@
       $turnTimerPie.style.background =
         `conic-gradient(#fff 0deg ${whiteDeg}deg, #000 ${whiteDeg}deg 360deg)`;
       $turnTimerSec.textContent = String(Math.ceil(remaining / 1000));
-      if (remaining <= 0) {
-        if (!turnTimerBuzzed) { playBuzzer(); turnTimerBuzzed = true; }
-        return;
-      }
+      if (remaining <= 0) return;
       turnTimerRAF = requestAnimationFrame(tick);
     }
     if (turnTimerRAF) cancelAnimationFrame(turnTimerRAF);
@@ -667,6 +661,7 @@
     if (msg !== lastSolveMsg) {
       if (/solved it/i.test(msg)) playSolve();
       else if (/wrong solve/i.test(msg)) playBuzzer();
+      else if (/time'?s up/i.test(msg)) playBuzzer();
       lastSolveMsg = msg;
     }
 
