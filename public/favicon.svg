@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <path id="w" d="M 0 0 L 48 0 A 48 48 0 0 1 41.569 24 Z"/>
+  </defs>
+  <circle cx="50" cy="50" r="49" fill="#2b1a07"/>
+  <g transform="translate(50 50)">
+    <use href="#w" transform="rotate(-90)" fill="#e74c3c"/>
+    <use href="#w" transform="rotate(-60)" fill="#e67e22"/>
+    <use href="#w" transform="rotate(-30)" fill="#f1c40f"/>
+    <use href="#w" transform="rotate(0)"   fill="#8bc34a"/>
+    <use href="#w" transform="rotate(30)"  fill="#27ae60"/>
+    <use href="#w" transform="rotate(60)"  fill="#16a085"/>
+    <use href="#w" transform="rotate(90)"  fill="#2980b9"/>
+    <use href="#w" transform="rotate(120)" fill="#3f51b5"/>
+    <use href="#w" transform="rotate(150)" fill="#8e44ad"/>
+    <use href="#w" transform="rotate(180)" fill="#c0392b"/>
+    <use href="#w" transform="rotate(210)" fill="#ff6b6b"/>
+    <use href="#w" transform="rotate(240)" fill="#ec407a"/>
+  </g>
+  <circle cx="50" cy="50" r="48" fill="none" stroke="#f4d03f" stroke-width="3"/>
+  <circle cx="50" cy="50" r="10" fill="#2b1a07" stroke="#f4d03f" stroke-width="2"/>
+  <path d="M 50 2 L 57 14 L 43 14 Z" fill="#c0392b" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

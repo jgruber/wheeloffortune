@@ -41,23 +41,21 @@
   const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
 
   // ---------- audio ----------
-  // Primary SFX are mp3 files served from /sounds. Wheel clicks stay synthesized
-  // (Web Audio) because they need to be scheduled to the cubic-bezier easing
-  // of the wheel's 4s CSS transition — not feasible from a single mp3 clip.
-  // Both audio paths need a user gesture to unlock in modern browsers; a banner
-  // prompts the host to click once if autoplay isn't permitted.
+  // All SFX are mp3 files served from /sounds. HTMLAudioElement needs a user
+  // gesture to unlock in modern browsers; a banner prompts the host to click
+  // once if autoplay isn't permitted.
   const SFX = {
-    reveal:  new Audio('/sounds/Puzzle_reveal.mp3'),
-    ding:    new Audio('/sounds/Ding.mp3'),
-    buzzer:  new Audio('/sounds/Buzzer.mp3'),
-    solve:   new Audio('/sounds/Puzzle_solve.mp3'),
-    letters: new Audio('/sounds/Choose_letters.mp3'),
-    bad:     new Audio('/sounds/Bad.mp3'),
-    cheer:   new Audio('/sounds/cheer.mp3'),
+    reveal:    new Audio('/sounds/Puzzle_reveal.mp3'),
+    ding:      new Audio('/sounds/Ding.mp3'),
+    buzzer:    new Audio('/sounds/Buzzer.mp3'),
+    solve:     new Audio('/sounds/Puzzle_solve.mp3'),
+    letters:   new Audio('/sounds/Choose_letters.mp3'),
+    bad:       new Audio('/sounds/Bad.mp3'),
+    cheer:     new Audio('/sounds/cheer.mp3'),
+    wheelSpin: new Audio('/sounds/Wheel_spinning.mp3'),
   };
   Object.values(SFX).forEach((a) => { a.preload = 'auto'; });
 
-  let audioCtx = null;
   let audioUnlocked = false;
   let audioBanner = null;
 
@@ -73,12 +71,6 @@
       });
       audioUnlocked = true;
     }
-    // Also spin up Web Audio for wheel clicks.
-    if (!audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) { try { audioCtx = new AC(); } catch (_) {} }
-    }
-    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
     if (audioBanner) { audioBanner.remove(); audioBanner = null; }
     return true;
   }
@@ -121,80 +113,10 @@
   function playBankrupt() { playSfx('bad'); }
   function playLoseTurn() { playSfx('bad'); }
   function playCheer()    { playSfx('cheer'); }
-
-  // Short noise burst through a low-pass filter — a non-tonal percussive "tick"
-  // like a wooden flapper hitting a peg. No oscillator / no frequency sweep,
-  // so dense clicks at the start of the spin don't fuse into a "boing" pitch.
-  let _clickBuf = null;
-  function getClickBuffer() {
-    if (!audioCtx) return null;
-    if (_clickBuf && _clickBuf.sampleRate === audioCtx.sampleRate) return _clickBuf;
-    const len = Math.floor(audioCtx.sampleRate * 0.04);
-    _clickBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-    const data = _clickBuf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    return _clickBuf;
-  }
-  function wheelClick(when, vol) {
-    if (!audioCtx || audioCtx.state !== 'running') return;
-    const t0 = audioCtx.currentTime + when;
-    const src = audioCtx.createBufferSource();
-    src.buffer = getClickBuffer();
-    const filt = audioCtx.createBiquadFilter();
-    filt.type = 'lowpass';
-    filt.frequency.value = 650;   // keep only the low "thud" part of the noise
-    filt.Q.value = 0.9;
-    const gain = audioCtx.createGain();
-    gain.gain.setValueAtTime(vol * 1.6, t0);
-    gain.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.035);
-    src.connect(filt); filt.connect(gain); gain.connect(audioCtx.destination);
-    src.start(t0);
-    src.stop(t0 + 0.04);
-  }
-
-  // Cubic-bezier(0.17, 0.75, 0.2, 1) sampled for scheduling wheel-peg clicks over
-  // the 4-second CSS transition. For each 15° the wheel rotates, play one click.
-  function scheduleWheelClicks(targetDeg) {
-    if (!audioCtx || audioCtx.state !== 'running') return;
-    const durationSec = 4.0;
-    const samples = 500;
-    const curve = sampleBezier(0.17, 0.75, 0.2, 1, samples);
-    const degPerClick = 15;
-    let nextDeg = degPerClick;
-    for (let i = 0; i < samples; i++) {
-      const progress = curve[i];
-      const deg = targetDeg * progress;
-      while (deg >= nextDeg) {
-        const tNorm = i / (samples - 1);
-        const vol = 0.18 * (1 - tNorm * 0.55);
-        wheelClick(tNorm * durationSec, Math.max(vol, 0.06));
-        nextDeg += degPerClick;
-      }
-    }
-  }
-
-  function sampleBezier(x1, y1, x2, y2, outN) {
-    // Sample y for each uniform x in [0,1] on the CSS cubic-bezier.
-    const tN = 1200;
-    const xs = new Array(tN);
-    const ys = new Array(tN);
-    for (let i = 0; i < tN; i++) {
-      const t = i / (tN - 1);
-      const u = 1 - t;
-      xs[i] = 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t;
-      ys[i] = 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t;
-    }
-    const out = new Array(outN);
-    for (let i = 0; i < outN; i++) {
-      const x = i / (outN - 1);
-      let lo = 0, hi = tN - 1;
-      while (lo < hi - 1) {
-        const mid = (lo + hi) >> 1;
-        if (xs[mid] < x) lo = mid; else hi = mid;
-      }
-      out[i] = ys[lo];
-    }
-    return out;
+  function playWheelSpin() { playSfx('wheelSpin'); }
+  function stopWheelSpin() {
+    const a = SFX.wheelSpin;
+    try { a.pause(); a.currentTime = 0; } catch (_) {}
   }
 
   function playerPageUrl(slot) {
@@ -486,8 +408,9 @@
     void $wheel.offsetWidth;
     $wheel.style.transition = 'transform 4s cubic-bezier(0.17, 0.75, 0.2, 1)';
     $wheel.style.transform = `rotate(${state.wheel.targetDeg}deg)`;
-    scheduleWheelClicks(state.wheel.targetDeg);
+    playWheelSpin();
     setTimeout(() => {
+      stopWheelSpin();
       const v = state.spunValue;
       $wheelValue.textContent =
         v === 'BANKRUPT' ? 'BANKRUPT' : v === 'LOSE_TURN' ? 'LOSE A TURN' : typeof v === 'number' ? '$' + fmt(v) : '';
