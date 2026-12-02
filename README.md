@@ -55,6 +55,19 @@ docker build -t wheeloffortune .
 docker run -d --name wheel -p 3000:3000 -v wheel_data:/app/data wheeloffortune
 ```
 
+### Pre-built image (GHCR)
+
+Every push to `main` builds and publishes a multi-arch
+(`linux/amd64` + `linux/arm64`) image via GitHub Actions:
+
+```bash
+docker pull ghcr.io/jgruber/wheeloffortune:latest
+docker run -d -p 3000:3000 -v wheel_data:/app/data \
+  ghcr.io/jgruber/wheeloffortune:latest
+```
+
+Tagged releases publish `vX.Y.Z` and `vX.Y` tags too.
+
 ## Game flow
 
 1. **Host** opens `/host.html` and picks 2–4 players.
