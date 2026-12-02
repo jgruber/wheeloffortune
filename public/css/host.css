@@ -4,21 +4,40 @@ body.host { color: var(--fg); }
   margin: 16px auto;
   padding: 0 16px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, 1fr) rather than bare 1fr: the latter is minmax(auto, 1fr),
+     where a card with wide min-content (long button labels, a non-wrapping
+     score row) forces the whole column wider than the viewport. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
 }
 @media (max-width: 800px) {
-  .host-main { grid-template-columns: 1fr; }
+  .host-main { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .host-main { padding: 0 10px; margin: 10px auto; gap: 10px; }
 }
 .card {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 14px 16px;
+  min-width: 0;
 }
 .card h2 { margin-bottom: 10px; font-size: 1.15rem; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row + .row { margin-top: 10px; }
+.row > label { min-width: 0; }
+.row > label input,
+.row > label select { width: 100%; }
+/* A label styled "flex:1" should be able to shrink below its intrinsic width
+   so its contents don't push the row off the right edge on small screens. */
+.row > label[style*="flex:1"] { min-width: 140px; flex: 1 1 140px !important; }
+@media (max-width: 480px) {
+  .card { padding: 12px; }
+  .row > label[style*="flex:1"] { flex-basis: 100% !important; }
+  .row > button,
+  .row > select { flex: 1 1 auto; }
+}
 .players-mini {
   margin-top: 10px;
   display: grid;
@@ -43,8 +62,11 @@ body.host { color: var(--fg); }
 
 .score-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 8px;
+}
+@media (max-width: 440px) {
+  .score-grid { grid-template-columns: 1fr; }
 }
 .score-grid .p {
   background: var(--panel-solid);

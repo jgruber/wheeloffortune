@@ -64,8 +64,13 @@ button.big {
 }
 .letters button {
   padding: 10px 0;
+  min-width: 0;
   font-weight: 800;
   font-size: 1.1rem;
+}
+@media (max-width: 360px) {
+  .letters { gap: 4px; }
+  .letters button { font-size: 1rem; padding: 8px 0; }
 }
 .letters button.used { opacity: 0.25; pointer-events: none; }
 .letters button.vowel { background: #2d1b4f; }
@@ -75,16 +80,22 @@ button.big {
 
 .picks {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   justify-content: center;
   margin: 10px 0;
 }
 .picks .tile {
-  width: 46px; height: 56px;
+  /* clamp(min, prefer, max): shrinks the tile on narrow phones so four tiles
+     plus gaps never overflow the card, while still sitting at its usual size
+     on wider screens. */
+  width: clamp(36px, 12vw, 46px);
+  height: clamp(44px, 14.6vw, 56px);
   display: flex; align-items: center; justify-content: center;
   background: var(--tile-active); color: var(--tile-text);
   border-radius: 6px;
-  font-family: Georgia, serif; font-weight: 800; font-size: 1.4rem;
+  font-family: Georgia, serif; font-weight: 800;
+  font-size: clamp(1.1rem, 4vw, 1.4rem);
 }
 .picks .tile.empty { background: var(--panel-solid); color: var(--dim); }
 .picks .tile.vowel { outline: 2px solid var(--accent); }
