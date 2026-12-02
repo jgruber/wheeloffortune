@@ -1227,12 +1227,23 @@ io.on('connection', (socket) => {
     }
   }
 
+  // Designer edits are refused while the socket's own room is in session —
+  // only 'lobby' and 'over' are safe. Reads (list, preview) stay open; writes
+  // (save, delete, createSet, loadSet, deleteSet) are blocked so an agent or a
+  // second host can't swap puzzles out from under a live game.
+  function designerLocked(socket) {
+    const r = socket.data && socket.data.room ? rooms.get(socket.data.room) : null;
+    if (!r) return false;
+    return r.phase !== 'lobby' && r.phase !== 'over';
+  }
+
   socket.on('designer:list', (_, cb) => {
     const data = loadData();
     cb && cb({ puzzles: activeSet(data).puzzles, sets: setsSummary(data), activeSetId: data.activeSetId });
   });
 
   socket.on('designer:save', ({ id, category, text }, cb) => {
+    if (designerLocked(socket)) return cb && cb({ ok: false, error: 'game_in_session' });
     const data = loadData();
     const set = activeSet(data);
     const laid = layoutPuzzle(text || '');
@@ -1257,6 +1268,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('designer:delete', ({ id }, cb) => {
+    if (designerLocked(socket)) return cb && cb({ ok: false, error: 'game_in_session' });
     const data = loadData();
     const set = activeSet(data);
     set.puzzles = set.puzzles.filter((p) => p.id !== id);
@@ -1277,6 +1289,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('designer:createSet', ({ name }, cb) => {
+    if (designerLocked(socket)) return cb && cb({ ok: false, error: 'game_in_session' });
     const data = loadData();
     const trimmed = String(name || '').trim().slice(0, 40);
     if (!trimmed) return cb && cb({ ok: false, error: 'Set name is required.' });
@@ -1294,6 +1307,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('designer:loadSet', ({ setId }, cb) => {
+    if (designerLocked(socket)) return cb && cb({ ok: false, error: 'game_in_session' });
     const data = loadData();
     if (!data.sets.some((s) => s.id === setId)) {
       return cb && cb({ ok: false, error: 'Unknown set.' });
@@ -1305,6 +1319,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('designer:deleteSet', ({ setId }, cb) => {
+    if (designerLocked(socket)) return cb && cb({ ok: false, error: 'game_in_session' });
     const data = loadData();
     if (data.sets.length <= 1) {
       return cb && cb({ ok: false, error: 'Cannot delete the last puzzle set.' });
