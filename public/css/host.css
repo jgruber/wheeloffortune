@@ -18,6 +18,7 @@ body.host { color: var(--fg); }
 }
 .card h2 { margin-bottom: 10px; font-size: 1.15rem; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row + .row { margin-top: 10px; }
 .players-mini {
   margin-top: 10px;
   display: grid;
