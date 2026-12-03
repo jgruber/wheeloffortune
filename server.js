@@ -214,6 +214,8 @@ function newRoom(code) {
     message: null, // transient status message
     turnTimer: null, // { expiresAt } — 10s pick-a-letter countdown
     turnTimerId: null, // Node timeout handle, not serialized
+    autoResetTimer: null, // { expiresAt } — 30s post-game reset back to lobby
+    autoResetTimerId: null, // Node timeout handle, not serialized
     puzzles: loadPuzzles(),
   };
   rooms.set(code, room);
@@ -246,6 +248,7 @@ function publicState(room) {
     bonusRound: room.bonusRound ? { puzzleId: room.bonusRound.puzzleId, outcome: room.bonusRound.outcome } : null,
     message: room.message,
     turnTimer: room.turnTimer,
+    autoResetTimer: room.autoResetTimer,
     totalRounds: room.totalRounds,
     winner: room.winner,
     puzzles: room.puzzles.map((p) => ({ id: p.id, category: p.category, text: p.text })),
@@ -407,6 +410,65 @@ function clearTurnTimer(room) {
   room.turnTimer = null;
 }
 
+const AUTO_RESET_MS = 30000;
+
+// Shared reset: clears per-game state back to a fresh lobby so the room is
+// ready for the next game. Called by host:resetGame AND by the post-game
+// auto-reset timer, so both paths leave the room in exactly the same shape.
+// Players are blanked out too (name, joined, ready) so the next lobby shows
+// "Scan to join" slots — a new game starts with fresh people.
+function resetGame(room) {
+  room.players.forEach((pl) => {
+    pl.name = '';
+    pl.joined = false;
+    pl.ready = false;
+    pl.roundScore = 0;
+    pl.totalScore = 0;
+  });
+  room.current = null;
+  room.phase = 'lobby';
+  room.activeSlot = null;
+  room.guessedLetters = [];
+  room.lastGuess = null;
+  room.pendingSolve = null;
+  room.spunValue = null;
+  room.wheel = null;
+  room.bonus = null;
+  clearTossupReveal(room);
+  room.tossup = null;
+  room.speed = null;
+  room.bonusRound = null;
+  room.winner = null;
+  room.round = { type: 'regular', roundNum: 1 };
+  clearTurnTimer(room);
+  clearAutoReset(room);
+}
+
+// Schedule an auto-reset to lobby AUTO_RESET_MS after the game ends. The
+// board shows the winner for that long and then flips itself back to the
+// Scan-to-join lobby so the next game can start without a host click.
+function scheduleAutoReset(room, ms = AUTO_RESET_MS) {
+  clearAutoReset(room);
+  const expiresAt = Date.now() + ms;
+  room.autoResetTimer = { expiresAt };
+  room.autoResetTimerId = setTimeout(() => {
+    room.autoResetTimerId = null;
+    room.autoResetTimer = null;
+    // Only reset if the room is still showing the winner. If the host
+    // started another game in the meantime, loadPuzzleIntoRoom cleared
+    // the timer and this branch is no longer reached.
+    if (room.phase === 'over') {
+      resetGame(room);
+      broadcast(room);
+    }
+  }, ms);
+}
+
+function clearAutoReset(room) {
+  if (room.autoResetTimerId) { clearTimeout(room.autoResetTimerId); room.autoResetTimerId = null; }
+  room.autoResetTimer = null;
+}
+
 function pickWinner(room) {
   // Highest totalScore wins; ties broken by lowest slot number.
   const active = room.players.slice(0, room.numPlayers);
@@ -542,6 +604,7 @@ function finishSpeedRound(room, solverSlot) {
     room.phase = 'over';
     room.current = null;
     setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
+    scheduleAutoReset(room);
   } else {
     room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
     room.phase = 'playing';
@@ -567,11 +630,13 @@ function loadPuzzleIntoRoom(room, puzzleId) {
   room.pendingSolve = null;
   room.bonus = null;
   // If we're coming back from a finished game, reset round + winner so the
-  // game plays through totalRounds again from scratch.
+  // game plays through totalRounds again from scratch. Also kill any pending
+  // auto-reset timer so it doesn't fire mid-way through the new game.
   if (room.phase === 'over') {
     room.winner = null;
     room.round = { type: 'regular', roundNum: 1 };
     room.players.forEach((pl) => { pl.totalScore = 0; });
+    clearAutoReset(room);
   }
   room.phase = 'playing';
   room.players.forEach((pl) => { pl.roundScore = 0; });
@@ -716,6 +781,7 @@ io.on('connection', (socket) => {
         room.phase = 'over';
         room.current = null;
         setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
+        scheduleAutoReset(room);
       } else {
         room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
         // host loads the next puzzle
@@ -746,23 +812,7 @@ io.on('connection', (socket) => {
 
   socket.on('host:resetGame', () => {
     const room = getRoom(socket.data.room);
-    room.players.forEach((pl) => { pl.roundScore = 0; pl.totalScore = 0; });
-    room.current = null;
-    room.phase = 'lobby';
-    room.activeSlot = null;
-    room.guessedLetters = [];
-    room.lastGuess = null;
-    room.pendingSolve = null;
-    room.spunValue = null;
-    room.wheel = null;
-    room.bonus = null;
-    clearTossupReveal(room);
-    room.tossup = null;
-    room.speed = null;
-    room.bonusRound = null;
-    room.winner = null;
-    room.round = { type: 'regular', roundNum: 1 };
-    clearTurnTimer(room);
+    resetGame(room);
     broadcast(room);
   });
 
@@ -782,6 +832,7 @@ io.on('connection', (socket) => {
     room.phase = 'over';
     room.current = null;
     setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
+    scheduleAutoReset(room);
     broadcast(room);
   });
 
@@ -1212,6 +1263,7 @@ io.on('connection', (socket) => {
     room.bonusRound = null;
     room.phase = 'over';
     room.current = null;
+    scheduleAutoReset(room);
     broadcast(room);
   });
 

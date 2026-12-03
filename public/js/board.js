@@ -151,17 +151,14 @@
       card.innerHTML =
         '<h3>Player ' + (i + 1) + '</h3>' +
         '<img src="/qr?data=' + encodeURIComponent(url) + '" alt="QR for player ' + (i + 1) + '" />' +
-        '<div class="hint" style="font-size:0.8rem;overflow-wrap:anywhere">' + escapeHtml(url) + '</div>' +
+        '<a class="join-link" href="' + escapeHtml(url) + '" target="_blank" rel="noopener">Join</a>' +
         status;
       $qrGrid.appendChild(card);
     }
     const readyCount = state.players.slice(0, state.numPlayers).filter((p) => p.ready).length;
-    if (readyCount < state.numPlayers) {
-      $lobbyStatus.textContent = `${readyCount} of ${state.numPlayers} players ready.`;
-    } else {
-      $lobbyStatus.textContent =
-        `All ${state.numPlayers} players ready — host: open /host.html and click "Load as regular" to start.`;
-    }
+    $lobbyStatus.textContent = readyCount < state.numPlayers
+      ? `${readyCount} of ${state.numPlayers} players ready.`
+      : '';
   }
 
   function cellIsPunctuation(ch) {

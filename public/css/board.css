@@ -39,6 +39,21 @@ body.board main {
   padding: 8px;
 }
 .qr-card h3 { margin: 0 0 6px; color: var(--accent); }
+.qr-card .join-link {
+  display: block;
+  margin: 2px auto 8px;
+  width: fit-content;
+  padding: 8px 20px;
+  background: var(--accent);
+  color: #000;
+  font-weight: 700;
+  font-size: 1rem;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.qr-card .join-link:hover,
+.qr-card .join-link:focus-visible { filter: brightness(1.1); }
+.qr-card .join-link:active { transform: translateY(1px); }
 .qr-card .status { font-size: 0.9rem; color: var(--dim); }
 .qr-card .status.ready { color: var(--good); font-weight: 700; }
 .qr-card .status.joined { color: var(--accent); }

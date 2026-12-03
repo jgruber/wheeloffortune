@@ -205,6 +205,14 @@
     $brand.textContent = `Player ${slot + 1}`;
     const me = state.players[slot];
 
+    // If the server reset this slot (post-game auto-reset or host:resetGame),
+    // forget the client-side ready flag and blank the name input so the
+    // player is prompted to re-enter their name for the next game.
+    if (isReady && me && !me.ready && !me.joined) {
+      isReady = false;
+      $nameInput.value = '';
+    }
+
     if (!isReady && !(me && me.ready)) {
       $nameEntry.hidden = false;
       $slotPicker.hidden = true;
