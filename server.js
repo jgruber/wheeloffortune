@@ -260,6 +260,7 @@ function publicState(room) {
 // ---------- express + sockets ----------
 const app = express();
 app.use(express.json());
+app.use('/room-client', express.static(path.join(__dirname, 'node_modules/room-client-node/browser')));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/sounds', express.static(path.join(__dirname, 'sounds')));
 
