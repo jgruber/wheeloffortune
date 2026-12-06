@@ -1,6 +1,11 @@
 services:
   wheel:
-    build: .
+    build:
+      context: .
+      # Sibling repo brought in by name; the Dockerfile COPYs it in
+      # before `npm ci` so the file:../room-client-node dep resolves.
+      additional_contexts:
+        room-client-node: ../room-client-node
     image: wheeloffortune:latest
     container_name: wheeloffortune
     restart: unless-stopped
@@ -9,8 +14,10 @@ services:
     environment:
       PORT: "3000"
     volumes:
-      # puzzles.json is persisted outside the container
-      - wheel_data:/app/data
+      # puzzles.json is persisted outside the container. Mount point
+      # moved from /app/data → /app/wheeloffortune/data to make room
+      # for the sibling package at /app/room-client-node.
+      - wheel_data:/app/wheeloffortune/data
 
 volumes:
   wheel_data:
