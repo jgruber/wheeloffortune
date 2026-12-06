@@ -21,6 +21,10 @@ const http = require('http');
 const express = require('express');
 const QRCode = require('qrcode');
 const { Server } = require('socket.io');
+const lanPeer = require('lan-peer-node/server');
+
+const LAN_PEER_MODES = ['off', 'prefer', 'require'];
+const DEFAULT_LAN_PEER_MODE = process.env.WHEEL_DEFAULT_LAN_MODE || 'prefer';
 
 const PUZZLE_FILE = path.join(__dirname, 'puzzles.json');
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -186,6 +190,10 @@ function makePlayers(n) {
     ready: false,
     roundScore: 0,
     totalScore: 0,
+    // 'rtc' | 'ws' | 'unknown' — advertised by the player page each time it
+    // (re)connects or its LanPeer transport flips. Only used by the toss-up
+    // round, where 'require' mode rejects non-rtc solves.
+    transport: 'unknown',
   }));
 }
 
@@ -217,6 +225,10 @@ function newRoom(code) {
     autoResetTimer: null, // { expiresAt } — 30s post-game reset back to lobby
     autoResetTimerId: null, // Node timeout handle, not serialized
     puzzles: loadPuzzles(),
+    // 'off' | 'prefer' | 'require' — host-selected lan-peer policy. In
+    // 'require' mode the toss-up refuses ws-transport solves so WAN phones
+    // can't beat LAN phones on a laggy mobile link. See the toss-up handler.
+    lanPeerMode: DEFAULT_LAN_PEER_MODE,
   };
   rooms.set(code, room);
   return room;
@@ -253,6 +265,7 @@ function publicState(room) {
     winner: room.winner,
     puzzles: room.puzzles.map((p) => ({ id: p.id, category: p.category, text: p.text })),
     wheelLayout: WHEEL,
+    lanPeerMode: room.lanPeerMode || DEFAULT_LAN_PEER_MODE,
     config: { vowelCost: VOWEL_COST, lightningSeconds: LIGHTNING_SECONDS, rowCaps: ROW_CAPS },
   };
 }
@@ -261,6 +274,7 @@ function publicState(room) {
 const app = express();
 app.use(express.json());
 app.use('/room-client', express.static(path.join(__dirname, 'node_modules/room-client-node/browser')));
+app.use('/lan-peer', express.static(path.join(__dirname, 'node_modules/lan-peer-node/browser')));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/sounds', express.static(path.join(__dirname, 'sounds')));
 
@@ -331,6 +345,11 @@ app.delete('/api/rooms/:code', (req, res) => {
 
 const server = http.createServer(app);
 const io = new Server(server);
+
+// Attach the lan-peer signaling bus. Each socket's "room" is its code string,
+// which lan-peer uses to scope WebRTC offer/answer exchange. We follow the
+// one-socket-per-page pattern so lan-peer rides the existing game socket.
+lanPeer.mount(io, { roomOf: (s) => s.data.room || null });
 
 function broadcast(room) {
   io.to(room.code).emit('state', publicState(room));
@@ -1164,27 +1183,81 @@ io.on('connection', (socket) => {
     if (cb) cb({ ok: true });
   });
 
-  socket.on('player:tossupSolve', ({ slot, text }) => {
-    const room = getRoom(socket.data.room);
-    if (room.phase !== 'tossup') return;
+  // Shared toss-up resolve. `source` is 'ws' (direct Socket.IO submit) or
+  // 'rtc' (forwarded by the board after the phone reached it via WebRTC data
+  // channel). In 'require' lan-peer mode, 'ws' submissions from a player
+  // whose transport isn't 'rtc' are refused — this keeps WAN phones from
+  // beating the LAN crowd on a laggy mobile link.
+  function resolveTossupSolve(room, slot, text, source) {
+    if (!room || room.phase !== 'tossup') return { ok: false, error: 'wrong_phase' };
     const t = room.tossup;
-    if (!t || t.winner != null) return;
-    if (slot == null || !room.players[slot]) return;
-    if (t.lockedOut.includes(slot)) return;
+    if (!t || t.winner != null) return { ok: false, error: 'already_resolved' };
+    if (slot == null || !room.players[slot]) return { ok: false, error: 'bad_slot' };
+    if (t.lockedOut.includes(slot)) return { ok: false, error: 'locked_out' };
+    if (room.lanPeerMode === 'require' && source !== 'rtc') {
+      return { ok: false, error: 'lan_required' };
+    }
+    const pl = room.players[slot];
     const guess = normalizeAnswer(text);
     const answer = currentAnswer(room);
     if (guess && guess === answer) {
       t.winner = slot;
+      t.winnerTransport = source;
       clearTossupReveal(room);
       revealAll(room);
-      const pl = room.players[slot];
       if (pl) pl.totalScore += t.award;
       setMsg(room, `${(pl && pl.name) || 'Player'} wins the toss-up! +$${t.award.toLocaleString('en-US')}`, 5000);
     } else {
       t.lockedOut.push(slot);
-      const pl = room.players[slot];
       setMsg(room, `${(pl && pl.name) || 'Player'} is out — wrong solve.`, 2500);
     }
+    broadcast(room);
+    return { ok: true };
+  }
+
+  socket.on('player:tossupSolve', ({ slot, text }) => {
+    const room = getRoom(socket.data.room);
+    resolveTossupSolve(room, slot, text, 'ws');
+  });
+
+  // Forwarded by a LAN-local board that received a WebRTC data-channel
+  // tossup-solve from a phone. The board stamps Date.now() at receipt and
+  // passes { fromSocketId, slot, text }. We look up the sender's socket to
+  // confirm it's in the same room, then run the shared resolve helper with
+  // source='rtc'. The board (not the phone) is the race judge here: two
+  // phones both at correct answer resolve in board-arrival order.
+  socket.on('peer:tossupSolveForward', ({ fromSocketId, slot, text }, cb) => {
+    const room = getRoom(socket.data.room);
+    if (!room) return cb && cb({ ok: false, error: 'not_in_room' });
+    if (socket.data.role !== 'board') return cb && cb({ ok: false, error: 'not_authorized' });
+    const srcSock = io.sockets.sockets.get(String(fromSocketId || ''));
+    if (!srcSock || srcSock.data.room !== room.code) return cb && cb({ ok: false, error: 'unknown_peer' });
+    // Trust the board's claim about which slot the phone owns only if the
+    // sender socket's own `slot` matches — a board can't "promote" another
+    // phone to a slot it didn't join as.
+    if (typeof srcSock.data.slot === 'number' && srcSock.data.slot !== slot) {
+      return cb && cb({ ok: false, error: 'slot_mismatch' });
+    }
+    const r = resolveTossupSolve(room, slot, text, 'rtc');
+    cb && cb(r);
+  });
+
+  socket.on('host:setLanPeerMode', ({ mode } = {}, cb) => {
+    const room = getRoom(socket.data.room);
+    if (!LAN_PEER_MODES.includes(mode)) return cb && cb({ ok: false, error: 'invalid_mode' });
+    room.lanPeerMode = mode;
+    broadcast(room);
+    cb && cb({ ok: true, mode });
+  });
+
+  socket.on('player:setTransport', ({ transport } = {}) => {
+    const room = getRoom(socket.data.room);
+    if (!room) return;
+    const slot = socket.data.slot;
+    if (typeof slot !== 'number' || !room.players[slot]) return;
+    const t = (transport === 'rtc' || transport === 'ws') ? transport : 'unknown';
+    if (room.players[slot].transport === t) return;
+    room.players[slot].transport = t;
     broadcast(room);
   });
 

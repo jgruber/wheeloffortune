@@ -38,6 +38,31 @@
 
   const socket = WOF.connect('player', slot != null ? { slot } : {}, onState);
 
+  // LAN-peer transport, used ONLY by the toss-up round today. Phones try a
+  // direct WebRTC data channel to the board; the board stamps arrival and
+  // forwards to the server. Everything else (spin, letter picks, regular
+  // solve, lightning, speed, bonus) still goes straight over Socket.IO.
+  // The three-mode policy (off | prefer | require) comes from state.
+  const peer = (typeof LanPeer === 'object' && LanPeer.player) ? LanPeer.player(socket, {
+    mode: 'prefer',
+    timeoutMs: 2500,
+    fallbackEmit: (msg) => {
+      if (!msg) return;
+      if (msg.type === 'tossupSolve') {
+        socket.emit('player:tossupSolve', { slot: msg.slot, text: msg.text });
+      }
+    },
+    onTransportChange: (t) => {
+      socket.emit('player:setTransport', { transport: t });
+    },
+  }) : null;
+
+  // Keep lan-peer in step with the host-selected mode as state updates land.
+  function syncLanPeerMode(state) {
+    if (!peer || !state || !state.lanPeerMode) return;
+    if (peer.mode !== state.lanPeerMode) peer.setMode(state.lanPeerMode);
+  }
+
   function showSlotPicker(numPlayers) {
     $nameEntry.hidden = true;
     $slotPicker.hidden = false;
@@ -73,10 +98,23 @@
   $spinBtn.addEventListener('click', () => socket.emit('player:spin', { slot }));
   $solveBtn.addEventListener('click', () => {
     const t = $solveInput.value.trim();
-    const phase = WOF.state && WOF.state.phase;
+    const state = WOF.state || {};
+    const phase = state.phase;
     if (phase === 'lightning')      socket.emit('player:lightningSolve', { slot, text: t });
     else if (phase === 'speed')     socket.emit('player:speedSolve',     { slot, text: t });
-    else if (phase === 'tossup')    socket.emit('player:tossupSolve',    { slot, text: t });
+    else if (phase === 'tossup') {
+      // Belt-and-braces: 'require' mode is enforced on the server too, but
+      // blocking here keeps a WAN phone from even trying — otherwise the
+      // player sees nothing happen when they tap Solve and gets confused.
+      const mode = state.lanPeerMode || 'prefer';
+      const transport = peer ? peer.transport : 'ws';
+      if (mode === 'require' && transport !== 'rtc') {
+        $solveInput.value = '';
+        return;
+      }
+      if (peer) peer.send({ type: 'tossupSolve', slot, text: t });
+      else socket.emit('player:tossupSolve', { slot, text: t });
+    }
     else if (phase === 'bonus')     socket.emit('player:bonusSolve',     { slot, text: t });
     else                             socket.emit('player:solve',          { slot, text: t });
     // Clear the input so a stale wrong solve doesn't resubmit on the next tap.
@@ -195,6 +233,7 @@
   }
 
   function onState(state) {
+    syncLanPeerMode(state);
     if (slot == null || slot >= state.numPlayers) {
       showSlotPicker(state.numPlayers);
       $playPanel.hidden = true;

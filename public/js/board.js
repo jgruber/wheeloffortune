@@ -2,6 +2,22 @@
   document.getElementById('roomCode').textContent = WOF.room;
   const socket = WOF.connect('board', null, onState);
 
+  // Register as the LAN race judge for this room. Phones solving the toss-up
+  // round try to reach us over a WebRTC data channel; whichever message we
+  // receive first wins. We stamp Date.now() at receipt and forward to the
+  // server, which runs the same correctness check as the Socket.IO fallback.
+  const peer = (typeof LanPeer === 'object' && LanPeer.board) ? LanPeer.board(socket) : null;
+  if (peer) {
+    peer.on('message', (fromSocketId, msg) => {
+      if (!msg || msg.type !== 'tossupSolve') return;
+      socket.emit('peer:tossupSolveForward', {
+        fromSocketId,
+        slot: msg.slot,
+        text: msg.text,
+      });
+    });
+  }
+
   const $lobby = document.getElementById('lobby');
   const $qrGrid = document.getElementById('qrGrid');
   const $lobbyStatus = document.getElementById('lobbyStatus');

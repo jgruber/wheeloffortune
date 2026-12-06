@@ -1,6 +1,6 @@
 {
   "name": "wheel-of-fortune",
-  "version": "0.2.2",
+  "version": "0.4.0",
   "private": true,
   "description": "A multi-screen web clone of Wheel of Fortune (puzzle designer + main board + host + per-player devices)",
   "main": "server.js",
@@ -12,6 +12,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "express": "^4.19.2",
+    "lan-peer-node": "file:../lan-peer-node",
     "room-client-node": "file:../room-client-node",
     "qrcode": "^1.5.3",
     "socket.io": "^4.7.5",

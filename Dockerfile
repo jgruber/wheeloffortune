@@ -3,12 +3,13 @@
 FROM node:22-alpine
 WORKDIR /app
 
-# Sibling package. The ../room-client-node repo is brought in as a named
-# build context (see docker-compose.yml → build.additional_contexts) so
-# the file:../room-client-node dep in package.json resolves. The sibling
-# stays in the final image because node_modules/room-client-node is a
-# symlink pointing at it.
+# Sibling packages. Both ../room-client-node and ../lan-peer-node are
+# brought in as named build contexts (see docker-compose.yml →
+# build.additional_contexts) so the file:../ deps in package.json
+# resolve. The siblings stay in the final image because their
+# node_modules/* entries are symlinks pointing at them.
 COPY --from=room-client-node / /app/room-client-node/
+COPY --from=lan-peer-node / /app/lan-peer-node/
 
 WORKDIR /app/wheeloffortune
 ENV NODE_ENV=production \

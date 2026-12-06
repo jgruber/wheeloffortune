@@ -38,6 +38,36 @@
   const $judgeLightningWrong = document.getElementById('judgeLightningWrong');
   const $endLightning = document.getElementById('endLightning');
   const $scoreGrid = document.getElementById('scoreGrid');
+  const $lanModeHint = document.getElementById('lanModeHint');
+  const $lanSegButtons = document.querySelectorAll('.segmented .seg');
+
+  const LAN_MODE_KEY = `wof:lanMode:${WOF.room}`;
+  const LAN_MODE_HINTS = {
+    off:     'All toss-up solves over Socket.IO. Simple, no WebRTC.',
+    prefer:  'Phones try WebRTC to the board; fall back to server if it fails.',
+    require: 'Only LAN-routed solves count on the toss-up. WAN phones are blocked.',
+  };
+  function renderLanMode(mode) {
+    $lanSegButtons.forEach((btn) => {
+      const is = btn.dataset.mode === mode;
+      btn.classList.toggle('active', is);
+      btn.setAttribute('aria-checked', is ? 'true' : 'false');
+    });
+    if ($lanModeHint) $lanModeHint.textContent = LAN_MODE_HINTS[mode] || '';
+  }
+  $lanSegButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.mode;
+      try { localStorage.setItem(LAN_MODE_KEY, mode); } catch (_) {}
+      socket.emit('host:setLanPeerMode', { mode }, () => {});
+    });
+  });
+  // Push the saved preference once on load so the same host's choice sticks
+  // across room restarts even before the server emits state.
+  try {
+    const saved = localStorage.getItem(LAN_MODE_KEY);
+    if (saved) socket.emit('host:setLanPeerMode', { mode: saved });
+  } catch (_) {}
 
   $numPlayers.addEventListener('change', () => {
     socket.emit('host:setPlayers', { numPlayers: parseInt($numPlayers.value, 10) });
@@ -254,6 +284,7 @@
   }
 
   function onState(state) {
+    renderLanMode(state.lanPeerMode || 'prefer');
     if (parseInt($numPlayers.value, 10) !== state.numPlayers) $numPlayers.value = state.numPlayers;
     if (parseInt($numRounds.value, 10) !== state.totalRounds) $numRounds.value = state.totalRounds;
     $curRoundNum.textContent = state.round ? state.round.roundNum : 1;

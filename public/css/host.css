@@ -103,3 +103,68 @@ body.host { color: var(--fg); }
 }
 .score-grid button { padding: 4px 8px; font-size: 0.85rem; }
 .score-grid .p.active { outline: 2px solid var(--accent); }
+
+/* ---- LAN-peer mode selector (segmented control) ---- */
+.lan-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 6px;
+}
+.lan-mode-row .label { color: var(--dim); font-weight: 600; }
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+}
+.segmented .seg {
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--dim);
+  border: 0;
+  border-right: 1px solid var(--border);
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: background 0.15s, color 0.15s;
+}
+.segmented .seg:last-child { border-right: 0; }
+.segmented .seg:hover { background: rgba(255, 255, 255, 0.06); color: var(--fg); }
+.segmented .seg.active {
+  background: rgba(240, 180, 41, 0.22);
+  color: var(--fg);
+}
+.lan-mode-hint { color: var(--dim); font-size: 0.85rem; }
+
+/* ---- Transport pill (shown on toss-up winner + host player list) ---- */
+.transport-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  vertical-align: middle;
+  line-height: 1.4;
+  margin-left: 6px;
+}
+.transport-pill.t-rtc {
+  background: rgba(31, 160, 51, 0.25);
+  color: #9df2a7;
+  border: 1px solid rgba(31, 160, 51, 0.5);
+}
+.transport-pill.t-ws {
+  background: rgba(100, 140, 210, 0.2);
+  color: #c1d4f4;
+  border: 1px solid rgba(100, 140, 210, 0.45);
+}
+.transport-pill.t-unknown {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--dim);
+  border: 1px solid var(--border);
+}
