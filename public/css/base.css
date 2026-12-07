@@ -72,7 +72,9 @@ select {
   padding-right: 32px;
   cursor: pointer;
 }
-input[type=checkbox], input[type=radio] {
+input[type=checkbox], input[type=radio],
+.card input[type=checkbox], .card input[type=radio],
+.row input[type=checkbox], .row input[type=radio] {
   appearance: none; -webkit-appearance: none;
   width: 20px; height: 20px;
   background: var(--panel-solid);
