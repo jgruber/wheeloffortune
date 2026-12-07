@@ -111,33 +111,35 @@
     if (!setId || setId === activeSetId) return;
     socket.emit('designer:loadSet', { setId }, (res) => {
       if (res && res.ok) { clearForm(); applyPayload(res); }
-      else alert((res && res.error) || 'Failed to load set');
+      else modalAlert((res && res.error) || 'Failed to load set', { title: 'Load failed' });
     });
   });
 
-  $newSetBtn.addEventListener('click', () => {
-    const name = prompt('Name for the new puzzle set:');
+  $newSetBtn.addEventListener('click', async () => {
+    const name = await modalPrompt('Name for the new puzzle set:', { title: 'New puzzle set', okText: 'Create' });
     if (!name) return;
     socket.emit('designer:createSet', { name }, (res) => {
       if (res && res.ok) { clearForm(); applyPayload(res); }
-      else alert((res && res.error) || 'Failed to create set');
+      else modalAlert((res && res.error) || 'Failed to create set', { title: 'Create failed' });
     });
   });
 
-  $deleteSetBtn.addEventListener('click', () => {
+  $deleteSetBtn.addEventListener('click', async () => {
     const active = allSets.find((s) => s.id === activeSetId);
     if (!active) return;
-    if (!confirm(`Delete the puzzle set "${active.name}" and all its puzzles?`)) return;
+    const ok = await modalConfirm(`Delete the puzzle set "${active.name}" and all its puzzles?`,
+      { title: 'Delete puzzle set', okText: 'Delete', danger: true });
+    if (!ok) return;
     socket.emit('designer:deleteSet', { setId: activeSetId }, (res) => {
       if (res && res.ok) { clearForm(); applyPayload(res); }
-      else alert((res && res.error) || 'Failed to delete set');
+      else modalAlert((res && res.error) || 'Failed to delete set', { title: 'Delete failed' });
     });
   });
 
   $exportSetBtn.addEventListener('click', () => {
     const setId = $setSelect.value || activeSetId;
     socket.emit('designer:exportSet', { setId }, (res) => {
-      if (!res || !res.ok) { alert((res && res.error) || 'Export failed.'); return; }
+      if (!res || !res.ok) { modalAlert((res && res.error) || 'Export failed.', { title: 'Export failed' }); return; }
       const safeName = (res.set.name || 'puzzle-set').replace(/[^\w.-]+/g, '_');
       const blob = new Blob([JSON.stringify(res.set, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -160,20 +162,22 @@
     try {
       parsed = JSON.parse(await file.text());
     } catch (err) {
-      alert('Not a valid JSON file: ' + err.message);
+      modalAlert('Not a valid JSON file: ' + err.message, { title: 'Import failed' });
       return;
     }
     if (!parsed || !Array.isArray(parsed.puzzles)) {
-      alert('Expected a file with {"name": "...", "puzzles": [...]}');
+      modalAlert('Expected a file with {"name": "...", "puzzles": [...]}', { title: 'Import failed' });
       return;
     }
     const name = (parsed.name || file.name.replace(/\.json$/i, '')).trim();
-    if (!confirm(`Import "${name}" with ${parsed.puzzles.length} puzzle(s) as a new set?`)) return;
+    const ok = await modalConfirm(`Import "${name}" with ${parsed.puzzles.length} puzzle(s) as a new set?`,
+      { title: 'Import puzzle set', okText: 'Import' });
+    if (!ok) return;
     socket.emit('designer:importSet', { name, puzzles: parsed.puzzles }, (res) => {
-      if (!res || !res.ok) { alert((res && res.error) || 'Import failed.'); return; }
+      if (!res || !res.ok) { modalAlert((res && res.error) || 'Import failed.', { title: 'Import failed' }); return; }
       clearForm();
       applyPayload(res);
-      alert(`Imported ${res.importedCount} puzzle(s) into "${res.setName}".`);
+      modalAlert(`Imported ${res.importedCount} puzzle(s) into "${res.setName}".`, { title: 'Import complete' });
     });
   });
 
@@ -196,9 +200,10 @@
       delBtn.type = 'button';
       delBtn.className = 'danger small';
       delBtn.textContent = 'Delete';
-      delBtn.addEventListener('click', (e) => {
+      delBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (!confirm(`Delete "${p.text}"?`)) return;
+        const ok = await modalConfirm(`Delete "${p.text}"?`, { title: 'Delete puzzle', okText: 'Delete', danger: true });
+        if (!ok) return;
         socket.emit('designer:delete', { id: p.id }, (res) => {
           if (res && res.ok) {
             renderList(res.puzzles);
@@ -238,9 +243,10 @@
 
   $clear.addEventListener('click', clearForm);
 
-  $delete.addEventListener('click', () => {
+  $delete.addEventListener('click', async () => {
     if (!editingId) return;
-    if (!confirm('Delete this puzzle?')) return;
+    const ok = await modalConfirm('Delete this puzzle?', { title: 'Delete puzzle', okText: 'Delete', danger: true });
+    if (!ok) return;
     socket.emit('designer:delete', { id: editingId }, (res) => {
       if (res && res.ok) {
         applyPayload(res);

@@ -44,8 +44,12 @@
 
   // For a locked room, ask once up-front and stash the passphrase under the
   // per-room key client.js reads on each page.
-  function promptAndStorePassphrase(code) {
-    const p = prompt(`Room "${code}" is locked. Enter the passphrase:`);
+  async function promptAndStorePassphrase(code) {
+    const p = await modalPrompt(`Room "${code}" is locked. Enter the passphrase:`, {
+      title: 'Room passphrase',
+      inputType: 'password',
+      okText: 'Join',
+    });
     if (p == null) return false;
     try { localStorage.setItem('wof:pass:' + code, p); } catch (_) {}
     return true;
@@ -74,7 +78,7 @@
 
     if (!exists) {
       if (!pass) {
-        alert(`Room "${room}" doesn't exist yet. Enter a passphrase to create it.`);
+        await modalAlert(`Room "${room}" doesn't exist yet. Enter a passphrase to create it.`, { title: 'Passphrase required' });
         $passphraseInput.focus();
         return;
       }
@@ -86,11 +90,11 @@
         });
         const j = await r.json();
         if (!j.ok) {
-          alert(`Could not create room: ${j.error || 'unknown error'}`);
+          modalAlert(`Could not create room: ${j.error || 'unknown error'}`, { title: 'Create failed' });
           return;
         }
       } catch (err) {
-        alert(`Could not create room: ${err.message}`);
+        modalAlert(`Could not create room: ${err.message}`, { title: 'Create failed' });
         return;
       }
     }
@@ -138,11 +142,11 @@
       useBtn.type = 'button';
       useBtn.className = 'primary small';
       useBtn.textContent = 'Use';
-      useBtn.addEventListener('click', () => {
+      useBtn.addEventListener('click', async () => {
         // Every room is locked. Use a stored passphrase if we have one;
         // otherwise prompt and stash it.
         const have = (() => { try { return localStorage.getItem('wof:pass:' + r.code); } catch (_) { return null; }})();
-        if (!have && !promptAndStorePassphrase(r.code)) return;
+        if (!have && !(await promptAndStorePassphrase(r.code))) return;
         setActiveRoom(r.code);
       });
       li.appendChild(main);

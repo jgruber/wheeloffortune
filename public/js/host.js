@@ -75,24 +75,27 @@
   $numRounds.addEventListener('change', () => {
     socket.emit('host:setRounds', { totalRounds: parseInt($numRounds.value, 10) });
   });
-  $resetGame.addEventListener('click', () => {
-    if (confirm('Reset entire game (clears puzzle, scores, players\' ready state)?')) {
-      socket.emit('host:resetGame');
-    }
+  $resetGame.addEventListener('click', async () => {
+    const ok = await modalConfirm("Reset entire game (clears puzzle, scores, players' ready state)?",
+      { title: 'Reset game', okText: 'Reset', danger: true });
+    if (ok) socket.emit('host:resetGame');
   });
-  $endGame.addEventListener('click', () => {
-    if (confirm('End the game now? The current leader is declared the winner.')) {
-      socket.emit('host:endGame');
-    }
+  $endGame.addEventListener('click', async () => {
+    const ok = await modalConfirm('End the game now? The current leader is declared the winner.',
+      { title: 'End game', okText: 'End game' });
+    if (ok) socket.emit('host:endGame');
   });
-  $deleteRoom.addEventListener('click', () => {
+  $deleteRoom.addEventListener('click', async () => {
     const code = WOF.room;
-    if (!confirm(`Delete room "${code}"? Everyone in it will be disconnected and the room will be gone.`)) return;
+    const ok = await modalConfirm(`Delete room "${code}"? Everyone in it will be disconnected and the room will be gone.`,
+      { title: 'Delete room', okText: 'Delete', danger: true });
+    if (!ok) return;
     socket.emit('host:deleteRoom', null, (res) => {
       if (!res || res.ok === false) {
-        alert((res && res.error === 'cannot_delete_default_room')
+        modalAlert((res && res.error === 'cannot_delete_default_room')
           ? 'The default room cannot be deleted.'
-          : `Could not delete: ${(res && res.error) || 'unknown error'}`);
+          : `Could not delete: ${(res && res.error) || 'unknown error'}`,
+          { title: 'Delete failed' });
         return;
       }
       try { localStorage.removeItem('wof:pass:' + code); } catch (_) {}
@@ -210,22 +213,22 @@
 
   $startSpeedRound.addEventListener('click', () => {
     socket.emit('host:startSpeedRound', null, (res) => {
-      if (res && res.ok === false) alert('Cannot start speed round: ' + res.error);
+      if (res && res.ok === false) modalAlert('Cannot start speed round: ' + res.error, { title: 'Speed round' });
     });
   });
   $startTossup.addEventListener('click', () => {
     const puzzleId = $tossupPuzzle.value;
-    if (!puzzleId) { alert('Pick a puzzle for the toss-up.'); return; }
+    if (!puzzleId) { modalAlert('Pick a puzzle for the toss-up.', { title: 'Toss-up' }); return; }
     socket.emit('host:startTossup', { puzzleId }, (res) => {
-      if (res && res.ok === false) alert('Cannot start toss-up: ' + res.error);
+      if (res && res.ok === false) modalAlert('Cannot start toss-up: ' + res.error, { title: 'Toss-up' });
     });
   });
   $endTossup.addEventListener('click', () => socket.emit('host:endTossup'));
   $startBonusRound.addEventListener('click', () => {
     const puzzleId = $bonusPuzzle.value;
-    if (!puzzleId) { alert('Pick a bonus puzzle.'); return; }
+    if (!puzzleId) { modalAlert('Pick a bonus puzzle.', { title: 'Bonus round' }); return; }
     socket.emit('host:startBonusRound', { puzzleId }, (res) => {
-      if (res && res.ok === false) alert('Cannot start bonus round: ' + res.error);
+      if (res && res.ok === false) modalAlert('Cannot start bonus round: ' + res.error, { title: 'Bonus round' });
     });
   });
   $endBonusRound.addEventListener('click', () => socket.emit('host:endBonusRound'));
@@ -423,10 +426,10 @@
   const $endPlayAgain = document.getElementById('endPlayAgain');
   const $endDeleteRoom = document.getElementById('endDeleteRoom');
   const $endExit = document.getElementById('endExit');
-  if ($endPlayAgain) $endPlayAgain.addEventListener('click', () => {
-    if (confirm('Reset the game to start another? Scores will be cleared.')) {
-      socket.emit('host:resetGame');
-    }
+  if ($endPlayAgain) $endPlayAgain.addEventListener('click', async () => {
+    const ok = await modalConfirm('Reset the game to start another? Scores will be cleared.',
+      { title: 'Play again', okText: 'Reset' });
+    if (ok) socket.emit('host:resetGame');
   });
   if ($endDeleteRoom) $endDeleteRoom.addEventListener('click', () => {
     // Reuse the existing delete-room flow from the Setup card.
