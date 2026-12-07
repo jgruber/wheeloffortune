@@ -46,7 +46,9 @@ button.good { background: var(--good); color: #0b1912; font-weight: 700; }
 button.danger { background: var(--danger); color: #fff; font-weight: 700; }
 button.ghost { background: transparent; border: 1px solid var(--border); }
 
-input[type=text], input[type=number], textarea, select {
+input[type=text], input[type=number], input[type=password],
+input[type=email], input[type=tel], input[type=url],
+input[type=search], textarea, select {
   font: inherit;
   padding: 10px 12px;
   border-radius: 8px;
@@ -55,8 +57,44 @@ input[type=text], input[type=number], textarea, select {
   color: var(--fg);
   min-width: 0;
   max-width: 100%;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
-input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); }
+input:focus, textarea:focus, select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(240, 180, 41, 0.25);
+}
+select {
+  appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%23f0b429' d='M6 8L0 0h12z'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+  cursor: pointer;
+}
+input[type=checkbox], input[type=radio] {
+  appearance: none; -webkit-appearance: none;
+  width: 20px; height: 20px;
+  background: var(--panel-solid);
+  border: 2px solid var(--border);
+  cursor: pointer; position: relative; flex-shrink: 0; margin: 0;
+  transition: background 0.15s, border-color 0.15s;
+}
+input[type=checkbox] { border-radius: 4px; }
+input[type=radio] { border-radius: 50%; }
+input[type=checkbox]:checked, input[type=radio]:checked {
+  background: var(--accent); border-color: var(--accent);
+}
+input[type=checkbox]:checked::after {
+  content: ''; position: absolute; left: 5px; top: 1px;
+  width: 5px; height: 11px;
+  border: solid #211a04; border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+input[type=radio]:checked::after {
+  content: ''; position: absolute; inset: 4px;
+  border-radius: 50%; background: #211a04;
+}
 
 h1 { font-size: 2.4rem; margin: 0 0 0.3rem; }
 h2 { margin: 0 0 0.3rem; }
