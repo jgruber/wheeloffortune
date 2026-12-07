@@ -18,6 +18,7 @@
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const crypto = require('crypto');
 const express = require('express');
 const QRCode = require('qrcode');
 const { Server } = require('socket.io');
@@ -229,9 +230,24 @@ function newRoom(code) {
     // 'require' mode the toss-up refuses ws-transport solves so WAN phones
     // can't beat LAN phones on a laggy mobile link. See the toss-up handler.
     lanPeerMode: DEFAULT_LAN_PEER_MODE,
+    joinTokens: new Map(),
   };
   rooms.set(code, room);
   return room;
+}
+
+const JOIN_TOKEN_TTL_MS = 10 * 60 * 1000;
+function pruneJoinTokens(room) {
+  const now = Date.now();
+  for (const [t, entry] of room.joinTokens || []) {
+    if (entry.expiresAt <= now) room.joinTokens.delete(t);
+  }
+}
+function mintJoinToken(room) {
+  pruneJoinTokens(room);
+  const token = crypto.randomBytes(16).toString('base64url');
+  room.joinTokens.set(token, { expiresAt: Date.now() + JOIN_TOKEN_TTL_MS });
+  return { token, expiresAt: Date.now() + JOIN_TOKEN_TTL_MS, ttlMs: JOIN_TOKEN_TTL_MS };
 }
 
 function getRoom(code) {
@@ -266,6 +282,10 @@ function publicState(room) {
     puzzles: room.puzzles.map((p) => ({ id: p.id, category: p.category, text: p.text })),
     wheelLayout: WHEEL,
     lanPeerMode: room.lanPeerMode || DEFAULT_LAN_PEER_MODE,
+    // Only the undo-eligibility bits, not the snapshot itself — the
+    // client only needs enough to show the Undo button and countdown.
+    undoAvailable: !!(room.lastJudgment && room.lastJudgment.expiresAt > Date.now()),
+    undoExpiresAt: room.lastJudgment ? room.lastJudgment.expiresAt : null,
     config: { vowelCost: VOWEL_COST, lightningSeconds: LIGHTNING_SECONDS, rowCaps: ROW_CAPS },
   };
 }
@@ -291,6 +311,29 @@ app.get('/qr', async (req, res) => {
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, rooms: [...rooms.keys()] }));
+
+// One-shot QR join-token flow (same as picturethis / showme).
+app.post('/api/rooms/:code/joinToken', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase();
+  const room = rooms.get(code);
+  if (!room) return res.status(404).json({ ok: false, error: 'not_found' });
+  const supplied = String((req.body && req.body.passphrase) || '');
+  if (room.passphrase && room.passphrase !== supplied) {
+    return res.status(403).json({ ok: false, error: 'passphrase_required' });
+  }
+  res.json({ ok: true, ...mintJoinToken(room) });
+});
+app.post('/api/rooms/:code/redeemJoinToken', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase();
+  const room = rooms.get(code);
+  if (!room) return res.status(404).json({ ok: false, error: 'not_found' });
+  const token = String((req.body && req.body.token) || '');
+  pruneJoinTokens(room);
+  const entry = room.joinTokens.get(token);
+  if (!entry) return res.status(404).json({ ok: false, error: 'bad_or_expired_token' });
+  room.joinTokens.delete(token);
+  res.json({ ok: true, passphrase: room.passphrase || '' });
+});
 
 // Summary of every active room: for the home page's "pick an existing room" list.
 app.get('/api/rooms', (req, res) => {
@@ -353,6 +396,43 @@ lanPeer.mount(io, { roomOf: (s) => s.data.room || null });
 
 function broadcast(room) {
   io.to(room.code).emit('state', publicState(room));
+}
+
+// Judgment-undo plumbing. A "judgment" is anything scored by the host in
+// a way that advances the game — host:judge (regular rounds) and
+// host:judgeLightning. We snapshot the mutable game state before the
+// judge runs so the host has a 10 s window to roll back a misclick.
+// The snapshot intentionally excludes timers, sockets, and the undo
+// slot itself — those are reconstructed naturally once we broadcast.
+const JUDGMENT_UNDO_MS = 10000;
+function stashJudgmentUndo(room, kind) {
+  room.lastJudgment = {
+    kind,
+    expiresAt: Date.now() + JUDGMENT_UNDO_MS,
+    snapshot: JSON.stringify({
+      phase: room.phase,
+      players: room.players.map((p) => ({
+        roundScore: p.roundScore, totalScore: p.totalScore,
+      })),
+      pendingSolve: room.pendingSolve,
+      activeSlot: room.activeSlot,
+      spunValue: room.spunValue,
+      wheel: room.wheel,
+      round: room.round,
+      current: room.current,
+      winner: room.winner,
+      message: room.message,
+      bonus: room.bonus,
+      guessedLetters: room.guessedLetters,
+    }),
+  };
+  // Auto-expire the undo so a judgement + idle doesn't leave it dangling.
+  setTimeout(() => {
+    if (room.lastJudgment && room.lastJudgment.expiresAt <= Date.now()) {
+      room.lastJudgment = null;
+      broadcast(room);
+    }
+  }, JUDGMENT_UNDO_MS + 50);
 }
 
 function setMsg(room, msg, ttlMs = 2500) {
@@ -778,6 +858,10 @@ io.on('connection', (socket) => {
     const room = getRoom(socket.data.room);
     const p = room.pendingSolve;
     if (!p) return;
+    // Snapshot the pieces that a judge touches so a 10 s undo can roll
+    // back a misclick. JSON-clone is the simplest sound approach; room-
+    // level state is small enough that this is cheap.
+    stashJudgmentUndo(room, 'judge');
     if (outcome === 'correct') {
       revealAll(room);
       const player = room.players[p.slot];
@@ -812,6 +896,36 @@ io.on('connection', (socket) => {
       advanceTurn(room);
     }
     broadcast(room);
+  });
+
+  // Undo the most recent host:judge or host:judgeLightning within the 10 s
+  // window. Restores room state from the snapshot and clears the undo
+  // slot. If no undo is live or it's past expiry we no-op.
+  socket.on('host:undoJudgment', () => {
+    const room = getRoom(socket.data.room);
+    const u = room.lastJudgment;
+    if (!u || u.expiresAt <= Date.now()) return;
+    let snap;
+    try { snap = JSON.parse(u.snapshot); } catch (_) { room.lastJudgment = null; return; }
+    // Apply fields back onto the room. Players are updated in-place to
+    // preserve references like socket mappings.
+    room.phase = snap.phase;
+    for (let i = 0; i < room.players.length && i < snap.players.length; i++) {
+      room.players[i].roundScore = snap.players[i].roundScore;
+      room.players[i].totalScore = snap.players[i].totalScore;
+    }
+    room.pendingSolve = snap.pendingSolve;
+    room.activeSlot = snap.activeSlot;
+    room.spunValue = snap.spunValue;
+    room.wheel = snap.wheel;
+    room.round = snap.round;
+    room.current = snap.current;
+    room.winner = snap.winner;
+    room.message = snap.message;
+    room.bonus = snap.bonus;
+    room.guessedLetters = snap.guessedLetters;
+    room.lastJudgment = null;
+    setMsg(room, 'Judgment undone.', 2500);
   });
 
   // manual score adjustment
@@ -1058,6 +1172,7 @@ io.on('connection', (socket) => {
     const room = getRoom(socket.data.room);
     const b = room.bonus;
     if (!b) return;
+    stashJudgmentUndo(room, 'judgeLightning');
     if (outcome === 'correct') {
       b.solved = 'win';
       revealAll(room);

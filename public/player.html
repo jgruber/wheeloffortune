@@ -68,6 +68,17 @@
       <h3 id="miniCategory"></h3>
       <div class="mini-board" id="miniBoard"></div>
     </section>
+
+    <!-- Game-over card: winner banner + personal exit. Room-scoped actions
+         (play again / delete room) live on the host, not here. -->
+    <section id="gameOverCard" class="card" hidden>
+      <h2 class="gameover-title">GAME OVER</h2>
+      <div class="gameover-winner"><span id="gameOverWinnerName">—</span> wins!</div>
+      <div class="gameover-score">$<span id="gameOverWinnerScore">0</span></div>
+      <div class="row end-actions">
+        <button id="endExit" class="ghost" type="button">Exit to home</button>
+      </div>
+    </section>
   </main>
 
   <script src="/room-client/room-client.js"></script>

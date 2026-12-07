@@ -124,3 +124,19 @@ button.big {
 .mini-board .cell.blank { background: rgba(0,0,0,0.25); }   /* space between words */
 .mini-board .cell.revealed { background: var(--tile-active); }
 .mini-board .cell.unrevealed { background: var(--tile); }
+
+/* --- End-of-game card (player) --- */
+.gameover-title { text-align: center; letter-spacing: 0.15em; margin: 0 0 6px; }
+.gameover-winner { text-align: center; font-size: 1.3rem; font-weight: 700; }
+.gameover-score { text-align: center; font-size: 1.9rem; color: var(--accent, #d4af37); margin-bottom: 14px; }
+.end-actions { display: flex; justify-content: center; }
+
+/* Toast for already-picked / LAN-required blocks. */
+.player-toast {
+  position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%);
+  background: rgba(15,23,42,0.95); color: #fef3c7; padding: 10px 16px;
+  border-radius: 999px; font-size: 0.95rem; z-index: 9999;
+  opacity: 0; transition: opacity 180ms ease-out; pointer-events: none;
+  border: 1px solid rgba(252,191,73,0.4);
+}
+.player-toast.show { opacity: 1; }

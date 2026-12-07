@@ -97,7 +97,8 @@
       }
       try { localStorage.removeItem('wof:pass:' + code); } catch (_) {}
       try { if (localStorage.getItem('wof:lastRoom') === code) localStorage.removeItem('wof:lastRoom'); } catch (_) {}
-      window.location.href = '/';
+      // replace() so the dead room URL isn't sitting in Forward history.
+      window.location.replace('/');
     });
   });
   $setPassphrase.addEventListener('click', () => {
@@ -174,6 +175,28 @@
   $judgeLightningCorrect.addEventListener('click', () => socket.emit('host:judgeLightning', { outcome: 'correct' }));
   $judgeLightningWrong.addEventListener('click', () => socket.emit('host:judgeLightning', { outcome: 'wrong' }));
   $endLightning.addEventListener('click', () => socket.emit('host:endLightning'));
+
+  // 10 s undo button. Visible only while the server advertises undoAvailable;
+  // a tick interval refreshes the visible countdown from undoExpiresAt.
+  const $undoJudgment = document.getElementById('undoJudgment');
+  const $undoSecs = document.getElementById('undoSecs');
+  if ($undoJudgment) $undoJudgment.addEventListener('click', () =>
+    socket.emit('host:undoJudgment'));
+  setInterval(() => {
+    if (!$undoJudgment) return;
+    const s = window.WOF && WOF.state;
+    if (!s || !s.undoAvailable || !s.undoExpiresAt) {
+      $undoJudgment.hidden = true;
+      return;
+    }
+    const left = Math.max(0, Math.ceil((s.undoExpiresAt - Date.now()) / 1000));
+    if (left <= 0) {
+      $undoJudgment.hidden = true;
+      return;
+    }
+    $undoJudgment.hidden = false;
+    if ($undoSecs) $undoSecs.textContent = left;
+  }, 200);
 
   const $startSpeedRound = document.getElementById('startSpeedRound');
   const $speedInfo = document.getElementById('speedInfo');
@@ -381,7 +404,35 @@
     } else {
       $bonusStatus.textContent = gameOver ? 'Game over — bonus round available.' : '';
     }
+
+    // Game-over card: three big host-only room actions at the top of the
+    // page so you don't have to hunt for End/Reset/Delete in the Setup card.
+    const $gameOver = document.getElementById('gameOverCard');
+    if ($gameOver) {
+      $gameOver.hidden = !gameOver;
+      if (gameOver) {
+        const w = state.winner || {};
+        document.getElementById('gameOverWinnerName').textContent = w.name || '—';
+        document.getElementById('gameOverWinnerScore').textContent = fmt(w.totalScore);
+      }
+    }
   }
+
+  // Wire the game-over card buttons once; the visibility toggle above decides
+  // when they render.
+  const $endPlayAgain = document.getElementById('endPlayAgain');
+  const $endDeleteRoom = document.getElementById('endDeleteRoom');
+  const $endExit = document.getElementById('endExit');
+  if ($endPlayAgain) $endPlayAgain.addEventListener('click', () => {
+    if (confirm('Reset the game to start another? Scores will be cleared.')) {
+      socket.emit('host:resetGame');
+    }
+  });
+  if ($endDeleteRoom) $endDeleteRoom.addEventListener('click', () => {
+    // Reuse the existing delete-room flow from the Setup card.
+    $deleteRoom.click();
+  });
+  if ($endExit) $endExit.addEventListener('click', () => window.location.replace('/'));
 
   function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
   function escapeHtml(s) {

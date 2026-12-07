@@ -109,6 +109,8 @@
       const mode = state.lanPeerMode || 'prefer';
       const transport = peer ? peer.transport : 'ws';
       if (mode === 'require' && transport !== 'rtc') {
+        // Silent swallow is confusing; tell the player why.
+        toast('LAN required — connect to the room Wi-Fi to solve.');
         $solveInput.value = '';
         return;
       }
@@ -131,12 +133,33 @@
     const s = WOF.state;
     if (!s) return;
     const L = letter.toUpperCase();
+    // Already-picked feedback: instead of silently swallowing a tap on a
+    // used letter, surface a toast so the player knows why nothing happens.
+    const b = s.bonus;
+    const used = s.guessedLetters.includes(L) || (b && b.picks.includes(L));
+    if (used) { toast(`${L} already picked.`); return; }
     if (s.phase === 'lightning') { socket.emit('player:lightningPick', { slot, letter: L }); return; }
     if (s.phase === 'speed')     { socket.emit('player:speedGuess',    { slot, letter: L }); return; }
     // toss-up and bonus auto-reveal letters — players don't pick them.
-    if (s.phase === 'tossup' || s.phase === 'bonus') return;
+    if (s.phase === 'tossup' || s.phase === 'bonus') { toast('No picks this round.'); return; }
     if (VOWELS.has(L)) socket.emit('player:buyVowel',   { slot, letter: L });
     else               socket.emit('player:guessLetter', { slot, letter: L });
+  }
+
+  // Minimal transient toast — appears bottom-center, fades after 2s. Shared
+  // by the already-picked + round-rule hints below so we don't scatter
+  // alert() calls across the file.
+  let toastEl = null;
+  function toast(msg) {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.className = 'player-toast';
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastEl._t);
+    toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 1800);
   }
 
   function renderLetters(state) {
@@ -157,7 +180,9 @@
       const used = state.guessedLetters.includes(L) || (b && b.picks.includes(L));
       const btn = document.createElement('button');
       btn.textContent = L;
-      btn.disabled = !canAct || used;
+      // Leave `used` letters CLICKABLE so sendLetter() can toast
+       // "already picked"; disable only when the player genuinely can't act.
+       btn.disabled = !canAct;
       if (VOWELS.has(L)) btn.classList.add('vowel');
       if (used) btn.classList.add('used');
 
@@ -329,5 +354,26 @@
 
     renderLetters(state);
     renderMiniBoard(state);
+
+    // End-of-game card: shown only when the game is over. Hides the usual
+    // play/mini-board panels so the player sees the winner, not stale state.
+    const over = state.phase === 'over';
+    const $gameOver = document.getElementById('gameOverCard');
+    if ($gameOver) {
+      $gameOver.hidden = !over;
+      if (over) {
+        const w = state.winner || {};
+        document.getElementById('gameOverWinnerName').textContent = w.name || '—';
+        document.getElementById('gameOverWinnerScore').textContent =
+          Number(w.totalScore || 0).toLocaleString('en-US');
+        $playPanel.hidden = true;
+        $miniBoardWrap.hidden = true;
+      }
+    }
   }
+
+  // "Exit to home" from the end-game card: replace() so Forward doesn't
+  // return to a URL whose room may be gone.
+  const $endExit = document.getElementById('endExit');
+  if ($endExit) $endExit.addEventListener('click', () => window.location.replace('/'));
 })();

@@ -168,3 +168,25 @@ body.host { color: var(--fg); }
   color: var(--dim);
   border: 1px solid var(--border);
 }
+
+/* --- End-of-game card --- */
+.gameover-card { border: 2px solid var(--accent, #d4af37); background: linear-gradient(180deg, rgba(212,175,55,0.08), transparent); }
+.gameover-title { text-align: center; letter-spacing: 0.15em; margin: 0 0 6px; }
+.gameover-winner { text-align: center; font-size: 1.4rem; font-weight: 700; }
+.gameover-score { text-align: center; font-size: 2rem; color: var(--accent, #d4af37); margin-bottom: 12px; }
+.end-actions { gap: 8px; }
+.end-actions button.big { padding: 12px 18px; font-size: 1.05rem; }
+
+/* Collapsible Room admin subpanel inside Setup card. */
+.room-admin summary {
+  cursor: pointer; font-weight: 600; opacity: 0.8; padding: 4px 0;
+}
+.room-admin summary:hover { opacity: 1; }
+.room-admin[open] { margin-top: 6px; }
+
+/* Collapsible Room admin subpanel inside Setup card. */
+.room-admin summary {
+  cursor: pointer; font-weight: 600; opacity: 0.8; padding: 4px 0;
+}
+.room-admin summary:hover { opacity: 1; }
+.room-admin[open] { margin-top: 6px; }

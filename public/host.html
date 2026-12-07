@@ -14,6 +14,19 @@
     <div class="room">Room <code id="roomCode">WHEEL</code> · <a href="/board.html?room=WHEEL" id="boardLink" target="_blank">open board</a></div>
   </div>
   <main class="host-main">
+    <!-- Game-over card: visible only when the game has ended. Puts the three
+         host-only room actions in one obvious place so you don't have to
+         scroll to find them. -->
+    <section id="gameOverCard" class="card gameover-card" hidden>
+      <h2 class="gameover-title">GAME OVER</h2>
+      <div class="gameover-winner"><span id="gameOverWinnerName">—</span> wins!</div>
+      <div class="gameover-score">$<span id="gameOverWinnerScore">0</span></div>
+      <div class="row end-actions">
+        <button id="endPlayAgain" class="primary big" type="button">Play another game</button>
+        <button id="endDeleteRoom" class="danger big" type="button">Delete room</button>
+        <button id="endExit" class="ghost big" type="button">Exit to home</button>
+      </div>
+    </section>
     <section class="card">
       <h2>Setup</h2>
       <div class="row">
@@ -28,10 +41,17 @@
           </select>
         </label>
         <span class="hint">Round <strong id="curRoundNum">1</strong> / <strong id="curTotalRounds">3</strong></span>
-        <button id="endGame" class="danger">End game</button>
-        <button id="resetGame" class="danger">Reset game</button>
-        <button id="deleteRoom" class="danger">Delete room</button>
       </div>
+      <!-- Destructive controls segregated so an elbow-bump on the setup row
+           can't reset the game by mistake. Collapsed by default. -->
+      <details class="room-admin">
+        <summary>Room admin</summary>
+        <div class="row">
+          <button id="endGame" class="danger">End game</button>
+          <button id="resetGame" class="danger">Reset game</button>
+          <button id="deleteRoom" class="danger">Delete room</button>
+        </div>
+      </details>
       <div class="row">
         <label style="flex:1">
           Change room passphrase:
@@ -94,6 +114,9 @@
       <div class="row">
         <button id="judgeCorrect" class="good" disabled>Correct</button>
         <button id="judgeWrong" class="danger" disabled>Wrong</button>
+        <!-- 10 s undo of the most recent judge (regular or lightning).
+             Hidden outside the window to keep the row uncluttered. -->
+        <button id="undoJudgment" class="ghost" hidden>Undo (<span id="undoSecs">10</span>s)</button>
       </div>
       <div class="hint" id="lastGuessLine">—</div>
     </section>
@@ -107,7 +130,7 @@
         <button id="judgeLightningWrong" class="danger" disabled>Wrong</button>
       </div>
       <div class="row">
-        <button id="endLightning" class="ghost">End lightning round</button>
+        <button id="endLightning" class="ghost">Abort lightning round</button>
       </div>
     </section>
 

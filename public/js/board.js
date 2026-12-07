@@ -136,23 +136,49 @@
     try { a.pause(); a.currentTime = 0; } catch (_) {}
   }
 
+  // One-shot join-token cache (same as picturethis/showme). Mints a token
+  // and swaps it into the QR URL so the plaintext passphrase never shows
+  // up on the big board.
+  let joinToken = null;
+  let joinTokenExpiresAt = 0;
+  let joinTokenInFlight = null;
+  async function ensureJoinToken() {
+    const pass = WOF.getPassphrase ? WOF.getPassphrase() : '';
+    if (!pass) return '';
+    const now = Date.now();
+    if (joinToken && now < joinTokenExpiresAt - 60000) return joinToken;
+    if (joinTokenInFlight) return joinTokenInFlight;
+    joinTokenInFlight = fetch(`/api/rooms/${encodeURIComponent(WOF.room)}/joinToken`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passphrase: pass }),
+    }).then((r) => r.json()).then((j) => {
+      joinTokenInFlight = null;
+      if (!j || !j.ok) return '';
+      joinToken = j.token; joinTokenExpiresAt = j.expiresAt; return joinToken;
+    }).catch(() => { joinTokenInFlight = null; return ''; });
+    return joinTokenInFlight;
+  }
   function playerPageUrl(slot) {
     const base = window.location.origin + '/player.html';
-    // The board knows the room's passphrase (it had to supply one to join),
-    // so bake it into the QR URL. The player page strips the param out of
-    // their browser URL as soon as it reads it, then stores it in localStorage.
     const pass = WOF.getPassphrase ? WOF.getPassphrase() : '';
     let url = base + '?room=' + encodeURIComponent(WOF.room) + '&slot=' + slot;
-    if (pass) url += '&pass=' + encodeURIComponent(pass);
+    if (joinToken) url += '&join=' + encodeURIComponent(joinToken);
+    else if (pass) url += '&pass=' + encodeURIComponent(pass);
     return url;
   }
 
+  let qrTokenInUse = null;
   function renderLobby(state) {
     $lobby.hidden = false;
     $play.hidden = true;
     $scores.hidden = true;
     $lightning.hidden = true;
 
+    const pass = WOF.getPassphrase ? WOF.getPassphrase() : '';
+    if (pass) ensureJoinToken().then((tk) => {
+      if (tk && tk !== qrTokenInUse && !$lobby.hidden) renderLobby(state);
+    });
+    qrTokenInUse = joinToken;
     $qrGrid.innerHTML = '';
     for (let i = 0; i < state.numPlayers; i++) {
       const p = state.players[i];
@@ -444,10 +470,24 @@
       $wheelValue.textContent =
         v === 'BANKRUPT' ? 'BANKRUPT' : v === 'LOSE_TURN' ? 'LOSE A TURN' : typeof v === 'number' ? '$' + fmt(v) : '';
       $wheelValue.classList.add('show');
+      // Show the spinner name alongside the value — the room wants a beat
+      // to see who got what before letters start flying.
+      const ann = document.getElementById('wheelAnnounce');
+      if (ann) {
+        const pl = state.players[state.activeSlot];
+        const name = pl ? pl.name || `Player ${state.activeSlot + 1}` : '';
+        const valueLabel = v === 'BANKRUPT' ? 'hit BANKRUPT!'
+          : v === 'LOSE_TURN' ? 'lost the turn.'
+          : typeof v === 'number' ? `spins $${fmt(v)}` : '';
+        ann.textContent = name ? `${name} ${valueLabel}` : '';
+        ann.classList.add('show');
+      }
     }, 4000);
     setTimeout(() => {
       $wheelOverlay.hidden = true;
       $wheelValue.classList.remove('show');
+      const ann = document.getElementById('wheelAnnounce');
+      if (ann) { ann.classList.remove('show'); ann.textContent = ''; }
     }, 5500);
   }
 
