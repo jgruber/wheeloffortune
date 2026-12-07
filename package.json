@@ -1,6 +1,6 @@
 {
   "name": "wheel-of-fortune",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "A multi-screen web clone of Wheel of Fortune (puzzle designer + main board + host + per-player devices)",
   "main": "server.js",

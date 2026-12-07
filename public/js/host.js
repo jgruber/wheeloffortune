@@ -43,8 +43,8 @@
 
   const LAN_MODE_KEY = `wof:lanMode:${WOF.room}`;
   const LAN_MODE_HINTS = {
-    off:     'All toss-up solves over Socket.IO. Simple, no WebRTC.',
-    prefer:  'Phones try WebRTC to the board; fall back to server if it fails.',
+    off:     'Toss-up solves over Socket.IO. Simple, no WebRTC.',
+    prefer:  'Phones try WebRTC to the board on the toss-up; fall back to server if it fails.',
     require: 'Only LAN-routed solves count on the toss-up. WAN phones are blocked.',
   };
   function renderLanMode(mode) {

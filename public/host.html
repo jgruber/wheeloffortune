@@ -40,6 +40,15 @@
         <button id="setPassphrase" class="primary" type="button">Save</button>
         <span id="passLockStatus" class="hint"></span>
       </div>
+      <div class="lan-mode-row">
+        <span class="label">LAN fast-buzz:</span>
+        <div class="segmented" role="radiogroup" aria-label="LAN fast-buzz mode">
+          <button type="button" class="seg" data-mode="off"     role="radio" aria-checked="false">Off</button>
+          <button type="button" class="seg" data-mode="prefer"  role="radio" aria-checked="false">Prefer</button>
+          <button type="button" class="seg" data-mode="require" role="radio" aria-checked="false">Require</button>
+        </div>
+        <span class="lan-mode-hint" id="lanModeHint"></span>
+      </div>
       <p class="hint">Players scan the QR codes shown on the main board.</p>
       <div class="players-mini" id="playersMini"></div>
     </section>
@@ -104,16 +113,7 @@
 
     <section class="card">
       <h2>Special rounds</h2>
-      <p class="hint" id="specialRoundInfo">Load a puzzle first for speed; toss-up loads its own; bonus needs a game winner.</p>
-      <div class="lan-mode-row">
-        <span class="label">Toss-up LAN race:</span>
-        <div class="segmented" role="radiogroup" aria-label="Toss-up LAN race mode">
-          <button type="button" class="seg" data-mode="off"     role="radio" aria-checked="false">Off</button>
-          <button type="button" class="seg" data-mode="prefer"  role="radio" aria-checked="false">Prefer</button>
-          <button type="button" class="seg" data-mode="require" role="radio" aria-checked="false">Require</button>
-        </div>
-        <span class="lan-mode-hint" id="lanModeHint"></span>
-      </div>
+      <p class="hint" id="specialRoundInfo">Load a puzzle first for speed; toss-up loads its own; bonus needs a game winner. Toss-up uses the LAN fast-buzz setting above.</p>
       <div class="row">
         <button id="startSpeedRound" class="primary">Start speed round</button>
         <span class="hint" id="speedInfo"></span>
