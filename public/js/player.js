@@ -376,4 +376,13 @@
   // return to a URL whose room may be gone.
   const $endExit = document.getElementById('endExit');
   if ($endExit) $endExit.addEventListener('click', () => window.location.replace('/'));
+
+  // ---- Universal dismissals: Cancel-to-home links + Escape handler ----
+  document.querySelectorAll('[data-cancel-home]').forEach((el) => {
+    el.addEventListener('click', () => { window.location.href = '/'; });
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!$nameEntry.hidden || !$slotPicker.hidden) { e.preventDefault(); window.location.href = '/'; }
+  });
 })();

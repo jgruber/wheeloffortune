@@ -140,3 +140,17 @@ button.big {
   border: 1px solid rgba(252,191,73,0.4);
 }
 .player-toast.show { opacity: 1; }
+
+/* --- Cancel link under name/slot entry cards --- */
+.card-cancel {
+  display: block;
+  margin: 14px auto 0;
+  background: none;
+  border: none;
+  color: var(--dim, #8a8a95);
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 6px 10px;
+}
+.card-cancel:hover { color: var(--fg, #fff); }
