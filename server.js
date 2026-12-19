@@ -1376,6 +1376,24 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // Rolling one-way latency reported by the player's LanPeer sampler.
+  socket.on('player:latency', ({ oneWayMs } = {}) => {
+    const room = getRoom(socket.data.room);
+    if (!room) return;
+    const slot = socket.data.slot;
+    if (typeof slot !== 'number' || !room.players[slot]) return;
+    const n = Number(oneWayMs);
+    if (!Number.isFinite(n) || n < 0 || n > 10000) return;
+    const pl = room.players[slot];
+    // Noise filter: only broadcast when it changes by >2 ms.
+    if (typeof pl.latencyMs === 'number' && Math.abs(pl.latencyMs - n) <= 2) {
+      pl.latencyMs = Math.round(n);
+      return;
+    }
+    pl.latencyMs = Math.round(n);
+    broadcast(room);
+  });
+
   socket.on('host:endTossup', () => {
     const room = getRoom(socket.data.room);
     clearTossupReveal(room);

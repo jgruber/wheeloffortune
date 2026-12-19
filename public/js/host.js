@@ -257,6 +257,12 @@
     }
   }
 
+  function latencyBadge(ms) {
+    if (ms == null) return '<span class="roster-latency" title="No latency sample yet">· ms</span>';
+    const cls = ms >= 150 ? ' bad' : (ms >= 60 ? ' warn' : '');
+    return `<span class="roster-latency${cls}" title="Measured one-way latency">${ms} ms</span>`;
+  }
+
   function renderPlayersMini(state) {
     $playersMini.innerHTML = '';
     for (let i = 0; i < state.numPlayers; i++) {
@@ -265,7 +271,7 @@
       el.className = 'p' + (state.activeSlot === i ? ' active' : '') + (p.ready ? ' ready' : '');
       el.innerHTML =
         `<div class="label">Slot ${i + 1}</div>` +
-        `<div>${escapeHtml(p.name || '(no name)')}</div>` +
+        `<div>${escapeHtml(p.name || '(no name)')} ${latencyBadge(p.latencyMs)}</div>` +
         `<div class="label">${p.joined ? (p.ready ? 'ready' : 'joined') : 'waiting'}</div>`;
       el.addEventListener('click', () => socket.emit('host:setActive', { slot: i }));
       $playersMini.appendChild(el);

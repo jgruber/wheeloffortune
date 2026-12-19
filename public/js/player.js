@@ -57,6 +57,27 @@
     },
   }) : null;
 
+  // ---- Latency chip (next to the name entry / play panel) ----
+  function paintLatency(ms, transport) {
+    const chip = document.getElementById('latencyChip');
+    const val = document.getElementById('latencyValue');
+    if (!chip || !val) return;
+    if (ms == null) {
+      chip.className = 'latency-chip unknown';
+      val.textContent = '…';
+      return;
+    }
+    const cls = ms >= 150 ? 'bad' : (ms >= 60 ? 'warn' : '');
+    chip.className = 'latency-chip' + (cls ? ' ' + cls : '');
+    val.textContent = ms + ' ms · ' + (transport === 'rtc' ? 'LAN' : 'WAN');
+  }
+  if (peer) {
+    peer.on('latency', (ms, meta) => {
+      paintLatency(ms, meta && meta.transport);
+      socket.emit('player:latency', { oneWayMs: ms });
+    });
+  }
+
   // Keep lan-peer in step with the host-selected mode as state updates land.
   function syncLanPeerMode(state) {
     if (!peer || !state || !state.lanPeerMode) return;
