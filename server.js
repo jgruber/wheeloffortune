@@ -178,7 +178,19 @@ function spinWheel() {
 const VOWELS = new Set(['A', 'E', 'I', 'O', 'U']);
 const BONUS_PRE_REVEAL = ['R', 'S', 'T', 'L', 'N', 'E'];
 const LIGHTNING_SECONDS = 10;
+const BONUS_ROUND_SECONDS = 30; // winner's final-puzzle timer
 const VOWEL_COST = 250;
+
+// Difficulty selector on the host → set name used to pick puzzles for the game.
+// Matches the three built-in sets. A missing set falls back to the active one.
+const DIFFICULTY_TO_SET_NAME = {
+  easy: 'Easy',
+  medium: 'Medium',
+  hard: 'Difficult',
+};
+const DIFFICULTIES = ['easy', 'medium', 'hard'];
+const DEFAULT_DIFFICULTY = 'medium';
+const DEFAULT_REGULAR_ROUNDS = 3;
 
 // ---------- room state ----------
 const rooms = new Map();
@@ -210,6 +222,15 @@ function newRoom(code) {
     current: null, // { puzzleId, category, cache, revealed }
     round: { type: 'regular', roundNum: 1 },
     totalRounds: 3,
+    // Difficulty of the active game. Chosen by host at start, maps to a puzzle
+    // set name via DIFFICULTY_TO_SET_NAME; default is medium.
+    difficulty: DEFAULT_DIFFICULTY,
+    regularRounds: DEFAULT_REGULAR_ROUNDS,
+    // Scripted sequence of rounds for the current game: [{type, puzzleId}, ...]
+    // Built at host:startGame; advanceToNextRound walks through it. The winner's
+    // bonus-round puzzle is kept separately in bonusPuzzleId.
+    plannedRounds: [],
+    bonusPuzzleId: null,
     winner: null, // { slot, name, totalScore } once game ends
     spunValue: null, // number | 'BANKRUPT' | 'LOSE_TURN'
     wheel: null, // { targetDeg, idx, startedAt }
@@ -278,6 +299,11 @@ function publicState(room) {
     turnTimer: room.turnTimer,
     autoResetTimer: room.autoResetTimer,
     totalRounds: room.totalRounds,
+    difficulty: room.difficulty,
+    regularRounds: room.regularRounds,
+    // Shape summary of the scripted plan so clients can show "Round 2 / 5
+    // (speed)" without the host having to track it manually.
+    plannedRounds: room.plannedRounds.map((p) => ({ type: p.type })),
     winner: room.winner,
     puzzles: room.puzzles.map((p) => ({ id: p.id, category: p.category, text: p.text })),
     wheelLayout: WHEEL,
@@ -396,6 +422,7 @@ lanPeer.mount(io, { roomOf: (s) => s.data.room || null });
 
 function broadcast(room) {
   io.to(room.code).emit('state', publicState(room));
+  broadcastHostOnly(room);
 }
 
 // Judgment-undo plumbing. A "judgment" is anything scored by the host in
@@ -539,9 +566,132 @@ function resetGame(room) {
   room.speed = null;
   room.bonusRound = null;
   room.winner = null;
+  room.plannedRounds = [];
+  room.bonusPuzzleId = null;
   room.round = { type: 'regular', roundNum: 1 };
   clearTurnTimer(room);
   clearAutoReset(room);
+}
+
+// ---------- game planner ----------
+// Build the scripted sequence of {type, puzzleId} entries for a new game:
+// `numRegular` regular rounds, then speed, then lightning. The winner's
+// bonus-round puzzle is returned separately as bonusPuzzleId. Puzzles come
+// from the set that matches `difficulty`; falls back to the active set when
+// that difficulty isn't represented.
+function pickGamePuzzles(difficulty, numRegular) {
+  const data = loadData();
+  const setName = DIFFICULTY_TO_SET_NAME[difficulty] || null;
+  let set = setName ? data.sets.find((s) => s.name === setName) : null;
+  if (!set || !set.puzzles || !set.puzzles.length) set = activeSet(data);
+  const pool = (set && Array.isArray(set.puzzles)) ? set.puzzles.slice() : [];
+  // Shuffle the pool and pull the first N we need. Guard against a short pool
+  // by cycling — a 2-puzzle set still produces N entries, just with repeats.
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  if (!pool.length) return { plan: [], bonusPuzzleId: null, puzzles: [] };
+  const take = (i) => pool[i % pool.length].id;
+  const plan = [];
+  for (let i = 0; i < numRegular; i++) plan.push({ type: 'regular', puzzleId: take(i) });
+  plan.push({ type: 'speed', puzzleId: take(numRegular) });
+  plan.push({ type: 'lightning', puzzleId: take(numRegular + 1) });
+  const bonusPuzzleId = take(numRegular + 2);
+  return { plan, bonusPuzzleId, puzzles: set.puzzles };
+}
+
+// Load the next round in `plannedRounds` and kick it off with the right
+// phase / initial state. Called when a round ends (solved / timed out / aborted).
+function advanceToNextRound(room) {
+  const nextIdx = room.round.roundNum; // 1-indexed round just finished
+  if (nextIdx >= room.plannedRounds.length) {
+    // All scripted rounds done → declare a winner.
+    const winner = pickWinner(room);
+    room.winner = winner;
+    room.phase = 'over';
+    room.current = null;
+    room.activeSlot = null;
+    setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 6000);
+    scheduleAutoReset(room);
+    return;
+  }
+  const def = room.plannedRounds[nextIdx];
+  const r = loadPuzzleIntoRoom(room, def.puzzleId);
+  if (!r.ok) {
+    setMsg(room, `Load failed: ${r.error}`);
+    return;
+  }
+  room.round = { type: def.type, roundNum: nextIdx + 1 };
+  if (def.type === 'regular') {
+    // loadPuzzleIntoRoom already set phase='playing' and activeSlot.
+    setMsg(room, `Round ${room.round.roundNum}`, 2500);
+  } else if (def.type === 'speed') {
+    startSpeedRoundInternal(room);
+  } else if (def.type === 'lightning') {
+    startLightningInternal(room);
+  }
+}
+
+// Shared speed-round startup — used by the scripted flow and by the legacy
+// host:startSpeedRound handler.
+function startSpeedRoundInternal(room) {
+  let spin = spinWheel();
+  for (let i = 0; i < 40 && typeof spin.value !== 'number'; i++) spin = spinWheel();
+  const value = typeof spin.value === 'number' ? spin.value : 500;
+  room.wheel = { targetDeg: spin.target, idx: spin.idx, startedAt: Date.now() };
+  room.spunValue = value;
+  room.pendingSolve = null;
+  broadcast(room);
+  const spinKey = room.wheel.startedAt;
+  setTimeout(() => {
+    if (!room.wheel || room.wheel.startedAt !== spinKey) return;
+    room.phase = 'speed';
+    room.speed = { value, lockedOut: [] };
+    if (room.activeSlot == null) room.activeSlot = 0;
+    setMsg(room, `Speed round — $${value} per letter!`, 3000);
+    startSpeedTurn(room);
+  }, 4100);
+}
+
+// Shared lightning-round startup. Picks the current leader as the solver so
+// the TV-show flow (leader goes to lightning after speed) matches.
+function startLightningInternal(room) {
+  // Leader = highest totalScore so far, ties broken by lowest slot.
+  const slot = pickWinner(room).slot;
+  room.phase = 'lightning';
+  room.activeSlot = slot;
+  room.bonus = {
+    prereveal: BONUS_PRE_REVEAL.slice(),
+    picks: [],
+    picksRevealed: false,
+    timerEnd: null,
+    solveAttempt: '',
+    solved: null,
+    // Mark as the in-game lightning (not the winner's final) so the lightning
+    // card knows to progress the scripted flow when the host ends it.
+    kind: 'lightning',
+  };
+  for (const L of BONUS_PRE_REVEAL) revealLetter(room, L);
+  room.guessedLetters = BONUS_PRE_REVEAL.slice();
+  setMsg(room, `Lightning round — ${room.players[slot] && room.players[slot].name || 'leader'}!`, 2500);
+}
+
+// ---------- host-only pushes ----------
+// Hosts join a per-room socket.io room so we can push the full puzzle answer
+// (and other host-only data like spunValue during spin) without leaking it to
+// players or the public board.
+function hostRoomName(code) { return `host:${code}`; }
+function broadcastHostOnly(room) {
+  const answer = room.current ? currentAnswer(room) : null;
+  const payload = {
+    answer,
+    // Hosts want to see the spin value immediately — the mid-spin reveal only
+    // hides it from players. The board still gets it via its 4-s client-side
+    // delay from the state packet above (startedAt + 4 s).
+    spunValueRaw: room.spunValue,
+  };
+  io.to(hostRoomName(room.code)).emit('host:extra', payload);
 }
 
 // Schedule an auto-reset to lobby AUTO_RESET_MS after the game ends. The
@@ -698,7 +848,9 @@ function finishSpeedRound(room, solverSlot) {
   room.speed = null;
   // End of this puzzle's round — mirror the solve-success flow in host:judge
   // so game progression (next round / game over) stays consistent.
-  if (room.round.roundNum >= room.totalRounds) {
+  if (room.plannedRounds && room.plannedRounds.length) {
+    advanceToNextRound(room);
+  } else if (room.round.roundNum >= room.totalRounds) {
     const winner = pickWinner(room);
     room.winner = winner;
     room.phase = 'over';
@@ -771,6 +923,9 @@ io.on('connection', (socket) => {
     socket.data.room = room.code;
     socket.data.role = role;
     socket.data.slot = typeof slot === 'number' ? slot : null;
+    // Hosts get a private sub-room so we can push the full puzzle answer and
+    // the raw spun value without leaking them to player / board sockets.
+    if (role === 'host') socket.join(hostRoomName(room.code));
     if (cb) cb({ ok: true, code: room.code });
     broadcast(room);
   });
@@ -839,6 +994,71 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // Host picks difficulty + regular-round count up front; everything else is
+  // automatic (puzzles chosen from the matching set; phase transitions scripted).
+  socket.on('host:setDifficulty', ({ difficulty }, cb) => {
+    const room = getRoom(socket.data.room);
+    const d = String(difficulty || '').toLowerCase();
+    if (!DIFFICULTIES.includes(d)) return cb && cb({ ok: false, error: 'invalid_difficulty' });
+    room.difficulty = d;
+    broadcast(room);
+    cb && cb({ ok: true });
+  });
+
+  socket.on('host:setRegularRounds', ({ regularRounds }, cb) => {
+    const room = getRoom(socket.data.room);
+    const n = Math.min(10, Math.max(1, parseInt(regularRounds, 10) || DEFAULT_REGULAR_ROUNDS));
+    room.regularRounds = n;
+    broadcast(room);
+    cb && cb({ ok: true, regularRounds: n });
+  });
+
+  // Build a scripted game: N regular rounds → 1 speed → 1 lightning (leader) →
+  // winner's bonus round when the game ends. Puzzles are picked from the set
+  // whose name matches the chosen difficulty. Overrides any prior manual load.
+  socket.on('host:startGame', ({ difficulty, regularRounds } = {}, cb) => {
+    const room = getRoom(socket.data.room);
+    if (difficulty && DIFFICULTIES.includes(String(difficulty).toLowerCase())) {
+      room.difficulty = String(difficulty).toLowerCase();
+    }
+    if (regularRounds != null) {
+      room.regularRounds = Math.min(10, Math.max(1, parseInt(regularRounds, 10) || DEFAULT_REGULAR_ROUNDS));
+    }
+    const { plan, bonusPuzzleId, puzzles } = pickGamePuzzles(room.difficulty, room.regularRounds);
+    if (!plan.length) {
+      return cb && cb({ ok: false, error: 'No puzzles in the selected set.' });
+    }
+    // Reset per-game state the same way resetGame does, but preserve joined
+    // players so we don't boot people from their slots mid-start.
+    room.players.forEach((pl) => { pl.roundScore = 0; pl.totalScore = 0; });
+    // Swap this room's active puzzle pool to the difficulty's set so
+    // loadPuzzleIntoRoom (which looks up by id in room.puzzles) can find
+    // every planned puzzle, including the bonus one.
+    if (Array.isArray(puzzles) && puzzles.length) room.puzzles = puzzles;
+    room.plannedRounds = plan;
+    room.bonusPuzzleId = bonusPuzzleId;
+    room.totalRounds = plan.length;
+    room.round = { type: plan[0].type, roundNum: 1 };
+    room.current = null;
+    room.spunValue = null;
+    room.wheel = null;
+    room.pendingSolve = null;
+    room.bonus = null;
+    room.bonusRound = null;
+    room.tossup = null;
+    room.speed = null;
+    room.winner = null;
+    clearAutoReset(room);
+    // Load the first planned round (regular or special).
+    const firstDef = plan[0];
+    const r = loadPuzzleIntoRoom(room, firstDef.puzzleId);
+    if (!r.ok) return cb && cb({ ok: false, error: r.error });
+    if (firstDef.type === 'speed') startSpeedRoundInternal(room);
+    else if (firstDef.type === 'lightning') startLightningInternal(room);
+    broadcast(room);
+    cb && cb({ ok: true });
+  });
+
   socket.on('host:setActive', ({ slot }) => {
     const room = getRoom(socket.data.room);
     if (slot >= 0 && slot < room.numPlayers) {
@@ -878,8 +1098,10 @@ io.on('connection', (socket) => {
       room.spunValue = null;
       room.wheel = null;
 
-      // End-of-round: either advance to next round or finish the game.
-      if (room.round.roundNum >= room.totalRounds) {
+      // End-of-round: either advance to next scripted round or finish the game.
+      if (room.plannedRounds && room.plannedRounds.length) {
+        advanceToNextRound(room);
+      } else if (room.round.roundNum >= room.totalRounds) {
         const winner = pickWinner(room);
         room.winner = winner;
         room.phase = 'over';
@@ -1070,13 +1292,78 @@ io.on('connection', (socket) => {
 
   socket.on('player:solve', ({ slot, text }) => {
     const room = getRoom(socket.data.room);
-    // Any player may attempt a solve during normal play — host judges. Only
-    // one pending attempt at a time (whoever got in first).
+    // Regular rounds: only the active player on their turn may try to solve
+    // (classic Wheel rules — you only get the right to solve by spinning).
     if (room.phase !== 'playing') return;
     if (room.pendingSolve) return;
     if (slot == null || !room.players[slot]) return;
+    if (room.activeSlot !== slot) return;
     clearTurnTimer(room);
-    room.pendingSolve = { slot, text: String(text || '').slice(0, 80).toUpperCase() };
+    const raw = String(text || '').slice(0, 80).toUpperCase();
+    room.pendingSolve = { slot, text: raw };
+    // Auto-judge: a case-insensitive typed match wins outright with no host
+    // click. Wrong solves still go to the host as a pending review so the
+    // host can override (e.g., player said the answer verbally even if the
+    // typed text was off).
+    if (raw && normalizeAnswer(raw) === currentAnswer(room)) {
+      stashJudgmentUndo(room, 'judge');
+      revealAll(room);
+      const player = room.players[slot];
+      if (player) player.totalScore += player.roundScore;
+      room.pendingSolve = null;
+      clearTurnTimer(room);
+      setMsg(room, `${(player && player.name) || 'Player'} solved it!`, 4000);
+      room.players.forEach((pl) => { pl.roundScore = 0; });
+      room.activeSlot = null;
+      room.spunValue = null;
+      room.wheel = null;
+      if (room.plannedRounds && room.plannedRounds.length) {
+        advanceToNextRound(room);
+      } else if (room.round.roundNum >= room.totalRounds) {
+        const winner = pickWinner(room);
+        room.winner = winner;
+        room.phase = 'over';
+        room.current = null;
+        setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
+        scheduleAutoReset(room);
+      } else {
+        room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
+      }
+    }
+    broadcast(room);
+  });
+
+  // Host override: award the current solve attempt (or the active player
+  // outright, if no typed attempt is pending). Lets the host mark a solve
+  // correct when the player spoke the answer without typing.
+  socket.on('host:grantSolve', () => {
+    const room = getRoom(socket.data.room);
+    if (room.phase !== 'playing') return;
+    const slot = room.pendingSolve ? room.pendingSolve.slot : room.activeSlot;
+    if (slot == null || !room.players[slot]) return;
+    stashJudgmentUndo(room, 'judge');
+    revealAll(room);
+    const player = room.players[slot];
+    if (player) player.totalScore += player.roundScore;
+    room.pendingSolve = null;
+    clearTurnTimer(room);
+    setMsg(room, `${(player && player.name) || 'Player'} solved it!`, 4000);
+    room.players.forEach((pl) => { pl.roundScore = 0; });
+    room.activeSlot = null;
+    room.spunValue = null;
+    room.wheel = null;
+    if (room.plannedRounds && room.plannedRounds.length) {
+      advanceToNextRound(room);
+    } else if (room.round.roundNum >= room.totalRounds) {
+      const winner = pickWinner(room);
+      room.winner = winner;
+      room.phase = 'over';
+      room.current = null;
+      setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
+      scheduleAutoReset(room);
+    } else {
+      room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
+    }
     broadcast(room);
   });
 
@@ -1164,7 +1451,18 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lightning' || room.activeSlot !== slot) return;
     const b = room.bonus;
     if (!b || !b.picksRevealed || b.solved !== null) return;
-    b.solveAttempt = String(text || '').slice(0, 80).toUpperCase();
+    const raw = String(text || '').slice(0, 80).toUpperCase();
+    b.solveAttempt = raw;
+    // Auto-judge on case-insensitive match so the host doesn't have to click
+    // Correct every time; a wrong attempt still goes to the host for review.
+    if (raw && normalizeAnswer(raw) === currentAnswer(room)) {
+      stashJudgmentUndo(room, 'judgeLightning');
+      b.solved = 'win';
+      revealAll(room);
+      const pl = room.players[room.activeSlot];
+      if (pl) pl.totalScore += 10000;
+      setMsg(room, `${(pl && pl.name) || 'Player'} wins the lightning round! +$10,000`, 5000);
+    }
     broadcast(room);
   });
 
@@ -1185,13 +1483,32 @@ io.on('connection', (socket) => {
       setMsg(room, 'Lightning round failed.', 4000);
     }
     broadcast(room);
+    // Scripted flow: let the result land on screen, then advance (usually
+    // to game-over since lightning is the last planned round).
+    if (room.plannedRounds && room.plannedRounds.length) {
+      setTimeout(() => {
+        if (!room.bonus || room.bonus !== b) return;
+        room.bonus = null;
+        room.players.forEach((pl) => { pl.roundScore = 0; });
+        advanceToNextRound(room);
+        broadcast(room);
+      }, 5000);
+    }
   });
 
   socket.on('host:endLightning', () => {
     const room = getRoom(socket.data.room);
-    room.phase = 'playing';
     room.bonus = null;
     room.players.forEach((pl) => { pl.roundScore = 0; });
+    // In scripted mode the lightning round is one leg of the planned
+    // sequence; closing it should advance to the next planned round (usually
+    // "over" since lightning is last). Outside scripted mode, fall back to
+    // the legacy behaviour of returning to free play.
+    if (room.plannedRounds && room.plannedRounds.length) {
+      advanceToNextRound(room);
+    } else {
+      room.phase = 'playing';
+    }
     broadcast(room);
   });
 
@@ -1403,14 +1720,19 @@ io.on('connection', (socket) => {
   });
 
   // ---------- bonus round ----------
-  socket.on('host:startBonusRound', ({ puzzleId }, cb) => {
+  // Winner-only round. RSTLNE is pre-revealed; the winner picks 3 more
+  // consonants + 1 more vowel, host reveals, then 30 s to solve. The picks
+  // UI is the same shape as the lightning round (room.bonus mirrors it).
+  socket.on('host:startBonusRound', ({ puzzleId } = {}, cb) => {
     const room = getRoom(socket.data.room);
     if (room.phase !== 'over' || !room.winner) {
       if (cb) cb({ ok: false, error: 'bonus_requires_winner' });
       return;
     }
-    if (!puzzleId) { if (cb) cb({ ok: false, error: 'puzzle_required' }); return; }
-    const p = room.puzzles.find((x) => x.id === puzzleId);
+    // Use the scripted-flow bonus puzzle if the host didn't pass one.
+    const useId = puzzleId || room.bonusPuzzleId;
+    if (!useId) { if (cb) cb({ ok: false, error: 'puzzle_required' }); return; }
+    const p = room.puzzles.find((x) => x.id === useId);
     if (!p) { if (cb) cb({ ok: false, error: 'puzzle_not_found' }); return; }
     const laid = layoutPuzzle(p.text);
     if (!laid.ok) { if (cb) cb({ ok: false, error: laid.error }); return; }
@@ -1430,36 +1752,126 @@ io.on('connection', (socket) => {
     room.guessedLetters = BONUS_PRE_REVEAL.slice();
     room.phase = 'bonus';
     room.activeSlot = room.winner.slot;
-    room.bonusRound = { puzzleId, outcome: null };
-    setMsg(room, `${room.winner.name} — bonus round! 10 seconds to solve.`, 3500);
-    startCountdown(room, 10000, () => {
-      if (room.phase !== 'bonus' || !room.bonusRound || room.bonusRound.outcome) return;
-      room.bonusRound.outcome = 'timeout';
-      revealAll(room);
-      setMsg(room, "Time's up! Good try.", 4000);
-      broadcast(room);
-    });
+    room.bonus = {
+      prereveal: BONUS_PRE_REVEAL.slice(),
+      picks: [],
+      picksRevealed: false,
+      timerEnd: null,
+      solveAttempt: '',
+      solved: null,
+      kind: 'bonus',
+    };
+    room.bonusRound = { puzzleId: useId, outcome: null };
+    setMsg(room, `${room.winner.name} — bonus round! Pick 3 consonants + 1 vowel.`, 4000);
     broadcast(room);
+    // Don't auto-start the timer; it kicks in on host:revealBonus (or the
+    // legacy host:revealLightning handler when the host clicks that button
+    // because the bonus UI reuses it).
     if (cb) cb({ ok: true });
+  });
+
+  // Winner picks extra letters for the bonus round. Shape matches lightning.
+  socket.on('player:bonusPick', ({ slot, letter }) => {
+    const room = getRoom(socket.data.room);
+    if (room.phase !== 'bonus' || room.activeSlot !== slot) return;
+    const b = room.bonus;
+    if (!b || b.picksRevealed) return;
+    const L = String(letter || '').toUpperCase().slice(0, 1);
+    if (!/[A-Z]/.test(L)) return;
+    if (BONUS_PRE_REVEAL.includes(L)) return;
+    if (b.picks.includes(L)) return;
+    const consonants = b.picks.filter((x) => !VOWELS.has(x));
+    const vowels = b.picks.filter((x) => VOWELS.has(x));
+    if (VOWELS.has(L)) {
+      if (vowels.length >= 1) return;
+    } else {
+      if (consonants.length >= 3) return;
+    }
+    b.picks.push(L);
+    broadcast(room);
+  });
+
+  socket.on('player:bonusRemovePick', ({ slot, letter }) => {
+    const room = getRoom(socket.data.room);
+    if (room.phase !== 'bonus' || room.activeSlot !== slot) return;
+    const b = room.bonus;
+    if (!b || b.picksRevealed) return;
+    const L = String(letter || '').toUpperCase().slice(0, 1);
+    b.picks = b.picks.filter((x) => x !== L);
+    broadcast(room);
+  });
+
+  // Host reveals bonus-round picks and starts the 30-s solve timer.
+  socket.on('host:revealBonus', () => {
+    const room = getRoom(socket.data.room);
+    const b = room.bonus;
+    if (room.phase !== 'bonus' || !b || b.picksRevealed) return;
+    for (const L of b.picks) revealLetter(room, L);
+    room.guessedLetters.push(...b.picks);
+    b.picksRevealed = true;
+    b.timerEnd = Date.now() + BONUS_ROUND_SECONDS * 1000 + 500;
+    broadcast(room);
+    setTimeout(() => {
+      if (room.phase !== 'bonus' || !room.bonusRound || room.bonusRound.outcome) return;
+      if (room.bonus === b && b.solved === null) {
+        b.solved = 'timeout';
+        room.bonusRound.outcome = 'timeout';
+        revealAll(room);
+        setMsg(room, "Time's up! Good try.", 4000);
+        broadcast(room);
+      }
+    }, BONUS_ROUND_SECONDS * 1000 + 600);
   });
 
   socket.on('player:bonusSolve', ({ slot, text }) => {
     const room = getRoom(socket.data.room);
     if (room.phase !== 'bonus' || room.activeSlot !== slot) return;
-    const b = room.bonusRound;
-    if (!b || b.outcome) return;
-    const guess = normalizeAnswer(text);
+    const br = room.bonusRound;
+    const b = room.bonus;
+    if (!br || br.outcome) return;
+    // Record the typed text so the board can display the attempt, then
+    // auto-judge against the answer. Picks must be revealed first (so the
+    // 30-s window has started).
+    if (b && !b.picksRevealed) return;
+    const raw = String(text || '').slice(0, 80).toUpperCase();
+    if (b) b.solveAttempt = raw;
+    const guess = normalizeAnswer(raw);
     const answer = currentAnswer(room);
     clearTurnTimer(room);
     if (guess && guess === answer) {
-      b.outcome = 'win';
+      br.outcome = 'win';
+      if (b) b.solved = 'win';
       revealAll(room);
       const pl = room.players[slot];
       setMsg(room, `${(pl && pl.name) || 'Winner'} solved the bonus round!`, 6000);
     } else {
-      b.outcome = 'lose';
+      // Wrong solves don't lose the round outright — they just get re-tried
+      // until the 30-s timer runs out. Surface the attempt for host review.
+      setMsg(room, `Wrong solve: "${raw}"`, 1800);
+    }
+    broadcast(room);
+  });
+
+  // Host override for the bonus round — correct the winner's solve without a
+  // typed match (e.g., they said the answer out loud) or confirm a timeout.
+  socket.on('host:judgeBonus', ({ outcome }) => {
+    const room = getRoom(socket.data.room);
+    if (room.phase !== 'bonus') return;
+    const br = room.bonusRound;
+    if (!br || br.outcome) return;
+    const b = room.bonus;
+    clearTurnTimer(room);
+    if (outcome === 'correct') {
+      br.outcome = 'win';
+      if (b) b.solved = 'win';
       revealAll(room);
-      setMsg(room, 'Wrong solve — bonus lost. Good try!', 4000);
+      const pl = room.players[room.activeSlot];
+      setMsg(room, `${(pl && pl.name) || 'Winner'} solved the bonus round!`, 6000);
+    } else {
+      br.outcome = 'lose';
+      if (b) b.solved = 'lose';
+      revealAll(room);
+      setMsg(room, 'Bonus round lost — good try!', 4000);
     }
     broadcast(room);
   });
@@ -1468,6 +1880,7 @@ io.on('connection', (socket) => {
     const room = getRoom(socket.data.room);
     clearTurnTimer(room);
     room.bonusRound = null;
+    room.bonus = null;
     room.phase = 'over';
     room.current = null;
     scheduleAutoReset(room);

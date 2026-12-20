@@ -1,16 +1,41 @@
 body.board {
   background: #000;
   color: #f8fafc;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
 }
 body.board .topbar {
   background: rgba(0, 0, 0, 0.9);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex: 0 0 auto;
 }
 body.board main {
-  padding: 18px;
+  padding: 10px 14px;
   max-width: 1600px;
   margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+/* The play block fills what the topbar and scores strip don't take, with the
+   board, category, and status all sharing the remaining height. */
+body.board .play {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
 }
 
 /* ---------- lobby ---------- */
@@ -65,14 +90,14 @@ body.board main {
   color: #211a04;
   font-family: Georgia, serif;
   font-weight: 800;
-  font-size: clamp(1.4rem, 3vw, 2.4rem);
-  padding: 8px 20px;
-  border-radius: 10px;
+  font-size: clamp(1.1rem, 2.4vw, 1.8rem);
+  padding: 4px 16px;
+  border-radius: 8px;
   letter-spacing: 2px;
-  margin: 8px auto 14px;
+  margin: 0 auto;
   display: inline-block;
+  flex: 0 0 auto;
 }
-.play { text-align: center; }
 
 /* ------- WoF-style board: gold cross frame + emerald trilons ------- */
 /* Geometry: wrap aspect = 44/14 (≈ 14.667 : 4.667 cells with ~1/3 cell gold padding).
@@ -80,8 +105,13 @@ body.board main {
  * rows 2 & 3 show 14 — the gold frame "steps out" at the middle band. */
 .board-frame {
   position: relative;
-  max-width: 1500px;
+  max-width: min(1500px, 100%);
+  /* Keep the board-plus-chrome inside the viewport on the FireTV cube: cap
+     the frame so it doesn't push status + scores off-screen. Aspect ratio
+     stays the same; the browser picks whichever dimension binds first. */
+  max-height: calc(100vh - 220px);
   margin: 0 auto;
+  width: 100%;
   aspect-ratio: 44 / 14;
   background:
     linear-gradient(
@@ -183,18 +213,19 @@ body.board main {
 .cell.hinted { background: var(--letter-highlight); color: var(--tile-active); }
 
 .last-letter {
-  margin: 14px auto;
-  font-size: 1.1rem;
+  margin: 0 auto;
+  font-size: 1rem;
   color: var(--dim);
-  min-height: 2em;
+  min-height: 1.6em;
+  flex: 0 0 auto;
 }
 .last-letter .letter {
   display: inline-block;
-  min-width: 56px; text-align: center;
-  padding: 6px 12px;
+  min-width: 48px; text-align: center;
+  padding: 4px 10px;
   background: var(--panel-solid);
   border-radius: 6px;
-  margin: 0 6px;
+  margin: 0 4px;
   font-weight: 700;
   color: var(--fg);
 }
@@ -202,31 +233,35 @@ body.board main {
 .last-letter.wrong .letter { background: var(--danger); }
 
 .status {
-  min-height: 2em;
+  min-height: 1.4em;
   color: var(--accent);
   font-weight: 700;
-  font-size: 1.1rem;
+  font-size: 1rem;
+  flex: 0 0 auto;
 }
 
 /* ---------- scores strip ---------- */
 .scores {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
-  margin: 18px auto;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+  margin: 0 auto;
+  width: 100%;
   max-width: 1400px;
+  flex: 0 0 auto;
 }
 .score-card {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 14px;
+  border-radius: 8px;
+  padding: 6px 10px;
   text-align: center;
+  min-width: 0;
 }
-.score-card.active { outline: 3px solid var(--accent); }
-.score-card .name { font-weight: 700; font-size: 1.1rem; }
-.score-card .round { font-size: 1.6rem; color: var(--accent); font-weight: 800; }
-.score-card .total { color: var(--dim); font-size: 0.9rem; }
+.score-card.active { outline: 2px solid var(--accent); }
+.score-card .name { font-weight: 700; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-card .round { font-size: 1.25rem; color: var(--accent); font-weight: 800; }
+.score-card .total { color: var(--dim); font-size: 0.8rem; }
 
 /* ---------- turn timer (10s pick-a-letter pie) ---------- */
 .turn-timer[hidden] { display: none; }

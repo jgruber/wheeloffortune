@@ -205,3 +205,44 @@ body.host { color: var(--fg); }
 }
 .roster-latency.warn { color: #fbbf24; border-color: rgba(251,191,36,0.3); }
 .roster-latency.bad  { color: #ef4444; border-color: rgba(239,68,68,0.3); }
+
+/* ---- Round card: live game context (category, answer, active, spin). ---- */
+.setup-row { gap: 14px; }
+.setup-row > label { min-width: 110px; }
+button.big { padding: 12px 18px; font-size: 1.05rem; }
+.round-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 6px 0 12px;
+}
+.round-field {
+  background: var(--panel-solid);
+  padding: 8px 12px;
+  border-radius: 8px;
+  min-width: 0;
+}
+.round-field .label {
+  color: var(--dim);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.round-field .value {
+  font-weight: 700;
+  font-size: 1.15rem;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+/* The answer gets a wider cell and the accent color so the host sees it at
+   a glance — the players' board doesn't show it. */
+.round-field.answer-field {
+  grid-column: 1 / -1;
+  background: rgba(240, 180, 41, 0.12);
+  border: 1px solid rgba(240, 180, 41, 0.35);
+}
+.round-field.answer-field .value { color: var(--accent, #d4af37); font-size: 1.4rem; }
+.round-controls { margin-top: 4px; }
+
+/* Keep the round heading compact on narrow screens. */
+#roundHeading { font-size: 1.05rem; margin-bottom: 4px; }

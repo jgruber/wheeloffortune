@@ -4,9 +4,15 @@
   const socket = WOF.connect('host', null, onState);
 
   const $numPlayers = document.getElementById('numPlayers');
-  const $numRounds = document.getElementById('numRounds');
-  const $curRoundNum = document.getElementById('curRoundNum');
-  const $curTotalRounds = document.getElementById('curTotalRounds');
+  const $difficulty = document.getElementById('difficulty');
+  const $regularRounds = document.getElementById('regularRounds');
+  const $startGame = document.getElementById('startGame');
+  const $setupCard = document.getElementById('setupCard');
+  const $roundCard = document.getElementById('roundCard');
+  const $roundHeading = document.getElementById('roundHeading');
+  const $solveCard = document.getElementById('solveCard');
+  const $lightningCard = document.getElementById('lightningCard');
+  const $bonusCard = document.getElementById('bonusCard');
   const $resetGame = document.getElementById('resetGame');
   const $endGame = document.getElementById('endGame');
   const $deleteRoom = document.getElementById('deleteRoom');
@@ -15,14 +21,8 @@
   const $setPassphrase = document.getElementById('setPassphrase');
   const $passLockStatus = document.getElementById('passLockStatus');
   const $playersMini = document.getElementById('playersMini');
-  const $puzzleSelect = document.getElementById('puzzleSelect');
-  const $setSelect = document.getElementById('setSelect');
-  const $loadPuzzle = document.getElementById('loadPuzzle');
-  const $startLightning = document.getElementById('startLightning');
-  const $lightningSlot = document.getElementById('lightningSlot');
   const $curCategory = document.getElementById('curCategory');
-  const $curRound = document.getElementById('curRound');
-  const $curPhase = document.getElementById('curPhase');
+  const $curAnswer = document.getElementById('curAnswer');
   const $activeName = document.getElementById('activeName');
   const $prevTurn = document.getElementById('prevTurn');
   const $nextTurn = document.getElementById('nextTurn');
@@ -31,12 +31,19 @@
   const $pendingSolve = document.getElementById('pendingSolve');
   const $judgeCorrect = document.getElementById('judgeCorrect');
   const $judgeWrong = document.getElementById('judgeWrong');
+  const $grantSolve = document.getElementById('grantSolve');
   const $lastGuessLine = document.getElementById('lastGuessLine');
   const $lightningInfo = document.getElementById('lightningInfo');
   const $revealLightning = document.getElementById('revealLightning');
   const $judgeLightningCorrect = document.getElementById('judgeLightningCorrect');
   const $judgeLightningWrong = document.getElementById('judgeLightningWrong');
   const $endLightning = document.getElementById('endLightning');
+  const $bonusInfo = document.getElementById('bonusInfo');
+  const $revealBonus = document.getElementById('revealBonus');
+  const $judgeBonusCorrect = document.getElementById('judgeBonusCorrect');
+  const $judgeBonusWrong = document.getElementById('judgeBonusWrong');
+  const $endBonusRound = document.getElementById('endBonusRound');
+  const $startBonusRoundTop = document.getElementById('startBonusRoundTop');
   const $scoreGrid = document.getElementById('scoreGrid');
   const $lanModeHint = document.getElementById('lanModeHint');
   const $lanSegButtons = document.querySelectorAll('.segmented .seg');
@@ -62,8 +69,6 @@
       socket.emit('host:setLanPeerMode', { mode }, () => {});
     });
   });
-  // Push the saved preference once on load so the same host's choice sticks
-  // across room restarts even before the server emits state.
   try {
     const saved = localStorage.getItem(LAN_MODE_KEY);
     if (saved) socket.emit('host:setLanPeerMode', { mode: saved });
@@ -72,12 +77,29 @@
   $numPlayers.addEventListener('change', () => {
     socket.emit('host:setPlayers', { numPlayers: parseInt($numPlayers.value, 10) });
   });
-  $numRounds.addEventListener('change', () => {
-    socket.emit('host:setRounds', { totalRounds: parseInt($numRounds.value, 10) });
+  $difficulty.addEventListener('change', () => {
+    socket.emit('host:setDifficulty', { difficulty: $difficulty.value });
   });
+  $regularRounds.addEventListener('change', () => {
+    socket.emit('host:setRegularRounds', { regularRounds: parseInt($regularRounds.value, 10) });
+  });
+
+  // The one-click start: picks puzzles by difficulty, builds the scripted
+  // sequence, kicks off round 1 automatically. No more per-puzzle selection.
+  $startGame.addEventListener('click', () => {
+    socket.emit('host:startGame', {
+      difficulty: $difficulty.value,
+      regularRounds: parseInt($regularRounds.value, 10),
+    }, (res) => {
+      if (res && res.ok === false) {
+        modalAlert('Could not start game: ' + (res.error || 'unknown error'), { title: 'Start game' });
+      }
+    });
+  });
+
   $resetGame.addEventListener('click', async () => {
     const ok = await modalConfirm("Reset entire game (clears puzzle, scores, players' ready state)?",
-      { title: 'Reset game', okText: 'Reset', danger: true });
+      { title: 'Reset room', okText: 'Reset', danger: true });
     if (ok) socket.emit('host:resetGame');
   });
   $endGame.addEventListener('click', async () => {
@@ -100,7 +122,6 @@
       }
       try { localStorage.removeItem('wof:pass:' + code); } catch (_) {}
       try { if (localStorage.getItem('wof:lastRoom') === code) localStorage.removeItem('wof:lastRoom'); } catch (_) {}
-      // replace() so the dead room URL isn't sitting in Forward history.
       window.location.replace('/');
     });
   });
@@ -119,51 +140,11 @@
       }
       $passLockStatus.classList.remove('error');
       $passLockStatus.textContent = 'Updated.';
-      // Keep this host's local copy up to date so navigating away and back
-      // (board, designer, etc.) doesn't lock us out of our own room.
       try { localStorage.setItem('wof:pass:' + WOF.room, val); } catch (_) {}
       $roomPassphrase.value = '';
     });
   });
-  $setSelect.addEventListener('change', () => {
-    const setId = $setSelect.value;
-    if (!setId) return;
-    socket.emit('designer:loadSet', { setId }, () => refreshSets());
-  });
 
-  let lastActiveSetId = null;
-  function refreshSets() {
-    socket.emit('designer:listSets', null, (res) => {
-      if (!res || !Array.isArray(res.sets)) return;
-      $setSelect.innerHTML = '';
-      for (const s of res.sets) {
-        const o = document.createElement('option');
-        o.value = s.id;
-        o.textContent = `${s.name} (${s.count})`;
-        if (s.id === res.activeSetId) o.selected = true;
-        $setSelect.appendChild(o);
-      }
-      lastActiveSetId = res.activeSetId;
-    });
-  }
-  $loadPuzzle.addEventListener('click', () => {
-    const id = $puzzleSelect.value;
-    if (!id) return;
-    socket.emit('host:loadPuzzle', { puzzleId: id });
-  });
-  $startLightning.addEventListener('click', () => {
-    const id = $puzzleSelect.value;
-    const slotStr = $lightningSlot.value;
-    const payload = {};
-    if (id) payload.puzzleId = id;
-    if (slotStr !== '') payload.slot = parseInt(slotStr, 10);
-    else {
-      const s = WOF.state;
-      if (s && s.activeSlot != null) payload.slot = s.activeSlot;
-      else payload.slot = 0;
-    }
-    socket.emit('host:startLightning', payload);
-  });
   $prevTurn.addEventListener('click', () => {
     const s = WOF.state;
     if (!s) return;
@@ -174,13 +155,25 @@
   $nextTurn.addEventListener('click', () => socket.emit('host:nextTurn'));
   $judgeCorrect.addEventListener('click', () => socket.emit('host:judge', { outcome: 'correct' }));
   $judgeWrong.addEventListener('click', () => socket.emit('host:judge', { outcome: 'wrong' }));
+  $grantSolve.addEventListener('click', () => socket.emit('host:grantSolve'));
   $revealLightning.addEventListener('click', () => socket.emit('host:revealLightning'));
   $judgeLightningCorrect.addEventListener('click', () => socket.emit('host:judgeLightning', { outcome: 'correct' }));
   $judgeLightningWrong.addEventListener('click', () => socket.emit('host:judgeLightning', { outcome: 'wrong' }));
   $endLightning.addEventListener('click', () => socket.emit('host:endLightning'));
+  $revealBonus.addEventListener('click', () => socket.emit('host:revealBonus'));
+  $judgeBonusCorrect.addEventListener('click', () => socket.emit('host:judgeBonus', { outcome: 'correct' }));
+  $judgeBonusWrong.addEventListener('click', () => socket.emit('host:judgeBonus', { outcome: 'wrong' }));
+  $endBonusRound.addEventListener('click', () => socket.emit('host:endBonusRound'));
 
-  // 10 s undo button. Visible only while the server advertises undoAvailable;
-  // a tick interval refreshes the visible countdown from undoExpiresAt.
+  function startBonus() {
+    socket.emit('host:startBonusRound', {}, (res) => {
+      if (res && res.ok === false) {
+        modalAlert('Cannot start bonus round: ' + res.error, { title: 'Bonus round' });
+      }
+    });
+  }
+  if ($startBonusRoundTop) $startBonusRoundTop.addEventListener('click', startBonus);
+
   const $undoJudgment = document.getElementById('undoJudgment');
   const $undoSecs = document.getElementById('undoSecs');
   if ($undoJudgment) $undoJudgment.addEventListener('click', () =>
@@ -201,59 +194,20 @@
     if ($undoSecs) $undoSecs.textContent = left;
   }, 200);
 
-  const $startSpeedRound = document.getElementById('startSpeedRound');
-  const $speedInfo = document.getElementById('speedInfo');
-  const $tossupPuzzle = document.getElementById('tossupPuzzle');
-  const $startTossup = document.getElementById('startTossup');
-  const $endTossup = document.getElementById('endTossup');
-  const $bonusPuzzle = document.getElementById('bonusPuzzle');
-  const $startBonusRound = document.getElementById('startBonusRound');
-  const $endBonusRound = document.getElementById('endBonusRound');
-  const $bonusStatus = document.getElementById('bonusStatus');
-
-  $startSpeedRound.addEventListener('click', () => {
-    socket.emit('host:startSpeedRound', null, (res) => {
-      if (res && res.ok === false) modalAlert('Cannot start speed round: ' + res.error, { title: 'Speed round' });
-    });
+  // host:extra carries the full puzzle answer (so the host sees what the
+  // players don't) plus the raw spin value. Server emits it alongside every
+  // state update to any socket joined as role='host'.
+  let hostExtra = { answer: null, spunValueRaw: null };
+  socket.on('host:extra', (payload) => {
+    hostExtra = payload || { answer: null, spunValueRaw: null };
+    if (WOF.state) applyExtra(WOF.state);
   });
-  $startTossup.addEventListener('click', () => {
-    const puzzleId = $tossupPuzzle.value;
-    if (!puzzleId) { modalAlert('Pick a puzzle for the toss-up.', { title: 'Toss-up' }); return; }
-    socket.emit('host:startTossup', { puzzleId }, (res) => {
-      if (res && res.ok === false) modalAlert('Cannot start toss-up: ' + res.error, { title: 'Toss-up' });
-    });
-  });
-  $endTossup.addEventListener('click', () => socket.emit('host:endTossup'));
-  $startBonusRound.addEventListener('click', () => {
-    const puzzleId = $bonusPuzzle.value;
-    if (!puzzleId) { modalAlert('Pick a bonus puzzle.', { title: 'Bonus round' }); return; }
-    socket.emit('host:startBonusRound', { puzzleId }, (res) => {
-      if (res && res.ok === false) modalAlert('Cannot start bonus round: ' + res.error, { title: 'Bonus round' });
-    });
-  });
-  $endBonusRound.addEventListener('click', () => socket.emit('host:endBonusRound'));
 
-  function fillPuzzleSelect(state) {
-    for (const sel of [$puzzleSelect, $tossupPuzzle, $bonusPuzzle]) {
-      const prev = sel.value;
-      sel.innerHTML = '';
-      for (const p of state.puzzles) {
-        const o = document.createElement('option');
-        o.value = p.id;
-        o.textContent = `[${p.category}] ${p.text}`;
-        sel.appendChild(o);
-      }
-      if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
-    }
-  }
-
-  function fillSlotSelect(state) {
-    $lightningSlot.innerHTML = '<option value="">(active player)</option>';
-    for (let i = 0; i < state.numPlayers; i++) {
-      const o = document.createElement('option');
-      o.value = i;
-      o.textContent = `P${i + 1} ${state.players[i].name || ''}`.trim();
-      $lightningSlot.appendChild(o);
+  function applyExtra(state) {
+    if (state.current) {
+      $curAnswer.textContent = hostExtra.answer || '—';
+    } else {
+      $curAnswer.textContent = '—';
     }
   }
 
@@ -318,22 +272,40 @@
   function onState(state) {
     renderLanMode(state.lanPeerMode || 'prefer');
     if (parseInt($numPlayers.value, 10) !== state.numPlayers) $numPlayers.value = state.numPlayers;
-    if (parseInt($numRounds.value, 10) !== state.totalRounds) $numRounds.value = state.totalRounds;
-    $curRoundNum.textContent = state.round ? state.round.roundNum : 1;
-    $curTotalRounds.textContent = state.totalRounds || 3;
-    // Every room is always locked now — status line just indicates current state.
+    if (state.difficulty && $difficulty.value !== state.difficulty) $difficulty.value = state.difficulty;
+    if (state.regularRounds && parseInt($regularRounds.value, 10) !== state.regularRounds) {
+      $regularRounds.value = state.regularRounds;
+    }
     if (!$passLockStatus.classList.contains('error')) $passLockStatus.textContent = 'Locked.';
-    fillPuzzleSelect(state);
-    fillSlotSelect(state);
-    // If the puzzle list changed (set switch, add or delete), refresh the set
-    // dropdown so its counts and active marker stay in sync.
-    refreshSets();
     renderPlayersMini(state);
     renderScoreGrid(state);
 
+    // Visibility: setup card only in lobby; round/solve/lightning/bonus cards
+    // only when their phase is active.
+    const inLobby = state.phase === 'lobby';
+    const over = state.phase === 'over' && !!state.winner;
+    $setupCard.hidden = !inLobby;
+    $roundCard.hidden = inLobby || over;
+    $solveCard.hidden = state.phase !== 'playing';
+    $lightningCard.hidden = state.phase !== 'lightning';
+    $bonusCard.hidden = state.phase !== 'bonus';
+    $startGame.disabled = state.players.slice(0, state.numPlayers).every((p) => !p.joined);
+
+    // Round heading: "Round 2 of 5 · Regular" / "Speed" / "Lightning" / "Bonus"
+    if (state.current || state.phase !== 'lobby') {
+      let label = 'Round —';
+      if (state.phase === 'bonus') label = 'Bonus round';
+      else if (state.plannedRounds && state.plannedRounds.length) {
+        const type = (state.round && state.round.type) || 'regular';
+        label = `Round ${state.round.roundNum} of ${state.plannedRounds.length} · ${type.charAt(0).toUpperCase() + type.slice(1)}`;
+      } else {
+        label = `Round ${state.round.roundNum} · ${state.round.type}`;
+      }
+      $roundHeading.textContent = label;
+    }
+
     $curCategory.textContent = state.current ? state.current.category : '—';
-    $curRound.textContent = state.phase === 'lightning' ? 'LIGHTNING' : state.round.type;
-    $curPhase.textContent = state.phase;
+    applyExtra(state);
 
     const pl = state.activeSlot != null ? state.players[state.activeSlot] : null;
     $activeName.textContent = pl ? pl.name || `Player ${state.activeSlot + 1}` : '—';
@@ -355,11 +327,14 @@
       $judgeCorrect.disabled = false;
       $judgeWrong.disabled = false;
     } else {
-      $pendingSolve.textContent = 'No pending solve.';
+      $pendingSolve.textContent = state.phase === 'playing' && state.activeSlot != null
+        ? 'No pending solve. Use "Grant" if the active player says the answer.'
+        : 'No pending solve.';
       $pendingSolve.classList.remove('has');
       $judgeCorrect.disabled = true;
       $judgeWrong.disabled = true;
     }
+    $grantSolve.disabled = state.phase !== 'playing' || state.activeSlot == null;
 
     if (state.lastGuess) {
       const lg = state.lastGuess;
@@ -380,46 +355,43 @@
     } else {
       const cons = b.picks.filter((l) => !'AEIOU'.includes(l));
       const vows = b.picks.filter((l) => 'AEIOU'.includes(l));
+      const leader = state.players[state.activeSlot];
       $lightningInfo.innerHTML =
-        `Player picks: ${b.picks.length}/4 (${cons.length} cons + ${vows.length} vowel). ` +
+        `Leader: <strong>${escapeHtml((leader && leader.name) || `P${(state.activeSlot||0)+1}`)}</strong> · ` +
+        `Picks: ${b.picks.length}/4 (${cons.length}c + ${vows.length}v). ` +
         (b.picksRevealed ? '<strong>Timer running.</strong>' : 'Waiting for picks…');
       $revealLightning.disabled = b.picksRevealed || b.picks.length < 4;
       $judgeLightningCorrect.disabled = !b.picksRevealed || !!b.solved;
       $judgeLightningWrong.disabled = !b.picksRevealed || !!b.solved;
     }
 
-    // special-round controls
-    const inSpeed = state.phase === 'speed';
-    const inTossup = state.phase === 'tossup';
-    const inBonus = state.phase === 'bonus';
-    const gameOver = state.phase === 'over' && !!state.winner;
-    $startSpeedRound.disabled = inSpeed || inTossup || inBonus || !state.current || state.phase === 'lobby' || state.phase === 'over';
-    $speedInfo.textContent = inSpeed && state.speed
-      ? `Speed round live — $${fmt(state.speed.value)} per letter.`
-      : (state.current ? '' : 'Load a puzzle first.');
-    $startTossup.disabled = inSpeed || inTossup || inBonus || state.phase === 'over';
-    $endTossup.hidden = !inTossup;
-    $startBonusRound.disabled = !gameOver;
-    $endBonusRound.hidden = !inBonus;
-    if (inBonus && state.bonusRound) {
-      $bonusStatus.textContent = state.bonusRound.outcome
-        ? (state.bonusRound.outcome === 'win' ? 'Bonus round WON!' : 'Bonus round lost — good try.')
-        : 'Bonus round live — 10s countdown.';
-    } else if (inTossup && state.tossup) {
-      $bonusStatus.textContent =
-        state.tossup.winner != null
-          ? `Toss-up solved by ${(state.players[state.tossup.winner] && state.players[state.tossup.winner].name) || 'a player'}.`
-          : `Toss-up live — ${state.tossup.revealedCount}/${state.tossup.totalPositions} cells revealed.`;
+    // bonus controls
+    const inBonus = state.phase === 'bonus' && !!b;
+    if (!inBonus) {
+      $bonusInfo.textContent = 'Not active.';
+      $revealBonus.disabled = true;
+      $judgeBonusCorrect.disabled = true;
+      $judgeBonusWrong.disabled = true;
     } else {
-      $bonusStatus.textContent = gameOver ? 'Game over — bonus round available.' : '';
+      const cons = b.picks.filter((l) => !'AEIOU'.includes(l));
+      const vows = b.picks.filter((l) => 'AEIOU'.includes(l));
+      const winner = state.winner || {};
+      const outcome = state.bonusRound && state.bonusRound.outcome;
+      $bonusInfo.innerHTML =
+        `Winner: <strong>${escapeHtml(winner.name || 'Winner')}</strong> · ` +
+        `Picks: ${b.picks.length}/4 (${cons.length}c + ${vows.length}v). ` +
+        (outcome ? `<strong>${outcome === 'win' ? 'SOLVED' : 'DONE'}</strong>` :
+         b.picksRevealed ? '<strong>Timer running — 30s.</strong>' : 'Waiting for picks…') +
+        (b.solveAttempt ? ` · attempt: "${escapeHtml(b.solveAttempt)}"` : '');
+      $revealBonus.disabled = b.picksRevealed || b.picks.length < 4;
+      $judgeBonusCorrect.disabled = !b.picksRevealed || !!outcome;
+      $judgeBonusWrong.disabled = !b.picksRevealed || !!outcome;
     }
 
-    // Game-over card: three big host-only room actions at the top of the
-    // page so you don't have to hunt for End/Reset/Delete in the Setup card.
     const $gameOver = document.getElementById('gameOverCard');
     if ($gameOver) {
-      $gameOver.hidden = !gameOver;
-      if (gameOver) {
+      $gameOver.hidden = !over;
+      if (over) {
         const w = state.winner || {};
         document.getElementById('gameOverWinnerName').textContent = w.name || '—';
         document.getElementById('gameOverWinnerScore').textContent = fmt(w.totalScore);
@@ -427,8 +399,6 @@
     }
   }
 
-  // Wire the game-over card buttons once; the visibility toggle above decides
-  // when they render.
   const $endPlayAgain = document.getElementById('endPlayAgain');
   const $endDeleteRoom = document.getElementById('endDeleteRoom');
   const $endExit = document.getElementById('endExit');
@@ -438,7 +408,6 @@
     if (ok) socket.emit('host:resetGame');
   });
   if ($endDeleteRoom) $endDeleteRoom.addEventListener('click', () => {
-    // Reuse the existing delete-room flow from the Setup card.
     $deleteRoom.click();
   });
   if ($endExit) $endExit.addEventListener('click', () => window.location.replace('/'));

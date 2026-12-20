@@ -241,9 +241,10 @@
         $boardGrid.appendChild(d);
       }
     }
-    // Prefix the category with the round type when we're in a special phase so
-    // the main board always shows which round is in play.
-    let catText = state.current ? state.current.category : '';
+    // Category is always visible — even in lobby or between puzzles it shows
+    // a placeholder. The round type prefixes it so the main board always
+    // signals which round is in play.
+    let catText = state.current ? state.current.category : 'WHEEL OF FORTUNE';
     if (state.current) {
       if (state.phase === 'speed' && state.speed) catText = `SPEED ROUND · $${state.speed.value.toLocaleString('en-US')} · ` + catText;
       else if (state.phase === 'tossup') catText = 'TOSS-UP · ' + catText;
@@ -251,7 +252,7 @@
       else if (state.phase === 'lightning') catText = 'LIGHTNING · ' + catText;
     }
     $category.textContent = catText;
-    $category.style.display = state.current ? '' : 'none';
+    $category.style.display = '';
   }
 
   function renderScores(state) {

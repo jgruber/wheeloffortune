@@ -144,10 +144,15 @@
     $solveInput.value = '';
   });
   $clearPickBtn.addEventListener('click', () => {
-    const b = WOF.state && WOF.state.bonus;
+    const state = WOF.state;
+    const b = state && state.bonus;
     if (!b || !b.picks.length) return;
     const last = b.picks[b.picks.length - 1];
-    socket.emit('player:lightningRemovePick', { slot, letter: last });
+    if (state.phase === 'bonus') {
+      socket.emit('player:bonusRemovePick', { slot, letter: last });
+    } else {
+      socket.emit('player:lightningRemovePick', { slot, letter: last });
+    }
   });
 
   function sendLetter(letter) {
@@ -160,9 +165,16 @@
     const used = s.guessedLetters.includes(L) || (b && b.picks.includes(L));
     if (used) { toast(`${L} already picked.`); return; }
     if (s.phase === 'lightning') { socket.emit('player:lightningPick', { slot, letter: L }); return; }
+    if (s.phase === 'bonus')     {
+      // Bonus-round picks: winner picks 3 extra consonants + 1 extra vowel
+      // before the 30 s timer starts. Same shape as lightning.
+      const b = s.bonus;
+      if (!b || b.picksRevealed) { toast('Picks already revealed.'); return; }
+      socket.emit('player:bonusPick', { slot, letter: L }); return;
+    }
     if (s.phase === 'speed')     { socket.emit('player:speedGuess',    { slot, letter: L }); return; }
-    // toss-up and bonus auto-reveal letters — players don't pick them.
-    if (s.phase === 'tossup' || s.phase === 'bonus') { toast('No picks this round.'); return; }
+    // toss-up auto-reveals letters — players don't pick them.
+    if (s.phase === 'tossup') { toast('No picks this round.'); return; }
     if (VOWELS.has(L)) socket.emit('player:buyVowel',   { slot, letter: L });
     else               socket.emit('player:guessLetter', { slot, letter: L });
   }
@@ -187,9 +199,10 @@
     $letters.innerHTML = '';
     const isActive = state.activeSlot === slot;
     const phase = state.phase;
-    const canAct = isActive && (phase === 'playing' || phase === 'lightning' || phase === 'speed');
+    const canAct = isActive && (phase === 'playing' || phase === 'lightning' || phase === 'speed' || phase === 'bonus');
     const spun = state.spunValue;
     const inLightning = phase === 'lightning';
+    const inBonusPicks = phase === 'bonus';
     const inSpeed = phase === 'speed';
     const b = state.bonus;
     const pickedCons = b ? b.picks.filter((l) => !VOWELS.has(l)).length : 0;
@@ -208,7 +221,7 @@
       if (used) btn.classList.add('used');
 
       if (!used && canAct) {
-        if (inLightning) {
+        if (inLightning || inBonusPicks) {
           if (b && b.picksRevealed) btn.disabled = true;
           else if (VOWELS.has(L) ? pickedVow >= 1 : pickedCons >= 3) btn.disabled = true;
         } else if (inSpeed) {
@@ -330,13 +343,16 @@
     const t = state.tossup;
     const myTossupLockedOut = !!(t && t.lockedOut && t.lockedOut.includes(slot));
 
+    const bonusPicksRevealed = !!(state.bonus && state.bonus.picksRevealed);
     $activeBanner.classList.toggle('active', isActive || (inTossup && !myTossupLockedOut));
     $activeBanner.textContent =
       phase === 'lobby' ? 'Waiting for host…' :
       inTossup ? (myTossupLockedOut
                     ? "You're out of this toss-up."
                     : (t && t.winner != null ? 'Toss-up solved.' : 'TOSS-UP — first to solve!')) :
-      inBonus ? (isActive ? 'BONUS ROUND — solve!' : `${(state.players[state.activeSlot] && state.players[state.activeSlot].name) || 'The winner'} is playing the bonus round.`) :
+      inBonus ? (isActive
+                    ? (bonusPicksRevealed ? 'BONUS ROUND — 30s to solve!' : 'BONUS ROUND — pick 3 consonants + 1 vowel!')
+                    : `${(state.players[state.activeSlot] && state.players[state.activeSlot].name) || 'The winner'} is playing the bonus round.`) :
       inSpeed ? (isActive ? `SPEED ROUND — $${(state.speed && state.speed.value) || 0} — your turn!`
                           : `Speed round — ${(state.players[state.activeSlot] && state.players[state.activeSlot].name) || 'another player'}'s turn.`) :
       inLightning && !isActive ? `${(state.players[state.activeSlot] && state.players[state.activeSlot].name) || 'A player'} is in the lightning round.` :
@@ -352,26 +368,46 @@
       !!state.pendingSolve ||
       !state.current;
 
+    // Don't reveal the spin value until the wheel has visibly landed — the
+    // animation runs for ~4 s on the main board. The server still sends
+    // spunValue right away; we gate the UI locally.
+    const wheelStart = state.wheel ? state.wheel.startedAt : 0;
+    const animating = wheelStart && Date.now() < wheelStart + 4000;
     $spunDisplay.textContent =
       inLightning || inTossup || inBonus ? '' :
       inSpeed ? '$' + ((state.speed && state.speed.value) || 0).toLocaleString('en-US') :
+      animating ? 'spinning…' :
       state.spunValue == null ? '—' :
       typeof state.spunValue === 'number' ? '$' + state.spunValue.toLocaleString('en-US') :
       state.spunValue;
+    // After the animation ends, repaint the spun display so the value appears
+    // automatically — the server doesn't re-broadcast at the exact landing
+    // instant for us, but 'playing' turn-timer updates come through soon
+    // after; we also schedule a one-shot timeout as a belt-and-braces path.
+    if (animating) {
+      const delay = Math.max(0, wheelStart + 4050 - Date.now());
+      clearTimeout($spunDisplay._revealTimer);
+      $spunDisplay._revealTimer = setTimeout(() => {
+        if (WOF.state) onState(WOF.state);
+      }, delay);
+    }
 
-    // Solve is available for: normal play (anyone, no pending), lightning
-    // (active solver after reveal), speed (active player), toss-up (any player
-    // not locked out and before a winner), bonus (the winner).
+    // Solve is available for: normal play (active player only), lightning
+    // (active solver after reveal), speed (active player), toss-up (any
+    // player not locked out and before a winner), bonus (the winner, after
+    // picks revealed and before an outcome).
     $solveBtn.disabled =
       !state.current ||
       (inLightning ? (!isActive || !state.bonus || !state.bonus.picksRevealed || !!state.bonus.solved) :
        inSpeed     ? !isActive :
        inTossup    ? (myTossupLockedOut || (t && t.winner != null)) :
-       inBonus     ? (!isActive || (state.bonusRound && state.bonusRound.outcome)) :
-       (state.activeSlot == null || !!state.pendingSolve));
+       inBonus     ? (!isActive || !bonusPicksRevealed || (state.bonusRound && state.bonusRound.outcome)) :
+       (!isActive || state.activeSlot == null || !!state.pendingSolve));
 
-    $lightningCtrl.hidden = !inLightning;
-    if (inLightning) renderPicks(state);
+    // Picks UI is shared by lightning and bonus — both pick 3 consonants +
+    // 1 vowel before the host reveals them.
+    $lightningCtrl.hidden = !(inLightning || inBonus);
+    if (inLightning || inBonus) renderPicks(state);
 
     renderLetters(state);
     renderMiniBoard(state);

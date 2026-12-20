@@ -15,51 +15,49 @@
   </div>
   <main class="host-main">
     <!-- Game-over card: visible only when the game has ended. Puts the three
-         host-only room actions in one obvious place so you don't have to
-         scroll to find them. -->
+         host-only room actions in one obvious place. The Start Bonus button
+         is also here (winner only). -->
     <section id="gameOverCard" class="card gameover-card" hidden>
       <h2 class="gameover-title">GAME OVER</h2>
       <div class="gameover-winner"><span id="gameOverWinnerName">—</span> wins!</div>
       <div class="gameover-score">$<span id="gameOverWinnerScore">0</span></div>
       <div class="row end-actions">
+        <button id="startBonusRoundTop" class="primary big" type="button">Start bonus round</button>
         <button id="endPlayAgain" class="primary big" type="button">Play another game</button>
         <button id="endDeleteRoom" class="danger big" type="button">Delete room</button>
         <button id="endExit" class="ghost big" type="button">Exit to home</button>
       </div>
     </section>
-    <section class="card">
+
+    <!-- Setup card: shown only before a game starts (lobby phase). -->
+    <section id="setupCard" class="card">
       <h2>Setup</h2>
-      <div class="row">
-        <label>Players:
+      <div class="row setup-row">
+        <label>Players
           <select id="numPlayers">
             <option>2</option><option selected>3</option><option>4</option>
           </select>
         </label>
-        <label>Rounds:
-          <select id="numRounds">
+        <label>Difficulty
+          <select id="difficulty">
+            <option value="easy">Easy</option>
+            <option value="medium" selected>Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </label>
+        <label>Regular rounds
+          <select id="regularRounds">
             <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option>
           </select>
         </label>
-        <span class="hint">Round <strong id="curRoundNum">1</strong> / <strong id="curTotalRounds">3</strong></span>
       </div>
-      <!-- Destructive controls segregated so an elbow-bump on the setup row
-           can't reset the game by mistake. Collapsed by default. -->
-      <details class="room-admin">
-        <summary>Room admin</summary>
-        <div class="row">
-          <button id="endGame" class="danger">End game</button>
-          <button id="resetGame" class="danger">Reset game</button>
-          <button id="deleteRoom" class="danger">Delete room</button>
-        </div>
-      </details>
+      <p class="hint">Flow: regular rounds → speed round → lightning round (leader) → bonus round (winner).</p>
       <div class="row">
-        <label style="flex:1">
-          Change room passphrase:
-          <input id="roomPassphrase" type="text" maxlength="64" autocomplete="off" placeholder="new passphrase" data-lpignore="true" data-1p-ignore="true" data-form-type="other" name="roomSecret" />
-        </label>
-        <button id="setPassphrase" class="primary" type="button">Save</button>
-        <span id="passLockStatus" class="hint"></span>
+        <button id="startGame" class="primary big" type="button">Start game</button>
       </div>
+      <p class="hint">Players scan the QR codes shown on the main board.</p>
+      <div class="players-mini" id="playersMini"></div>
+
       <div class="lan-mode-row">
         <span class="label">LAN fast-buzz:</span>
         <div class="segmented" role="radiogroup" aria-label="LAN fast-buzz mode">
@@ -69,59 +67,55 @@
         </div>
         <span class="lan-mode-hint" id="lanModeHint"></span>
       </div>
-      <p class="hint">Players scan the QR codes shown on the main board.</p>
-      <div class="players-mini" id="playersMini"></div>
     </section>
 
-    <section class="card">
-      <h2>Puzzle</h2>
-      <div class="row">
-        <label style="flex:1">Puzzle set:
-          <select id="setSelect"></select>
-        </label>
+    <!-- Current round card: shown only while a game is in progress. Keeps the
+         live context (category, answer, spun value, timer) in one place so
+         the host always sees what the players are looking at. -->
+    <section id="roundCard" class="card" hidden>
+      <h2 id="roundHeading">Round —</h2>
+      <div class="round-grid">
+        <div class="round-field">
+          <div class="label">Category</div>
+          <div class="value" id="curCategory">—</div>
+        </div>
+        <div class="round-field answer-field">
+          <div class="label">Answer</div>
+          <div class="value" id="curAnswer">—</div>
+        </div>
+        <div class="round-field">
+          <div class="label">Active</div>
+          <div class="value" id="activeName">—</div>
+        </div>
+        <div class="round-field">
+          <div class="label">Spun</div>
+          <div class="value" id="spunValue">—</div>
+        </div>
       </div>
-      <div class="row">
-        <select id="puzzleSelect" style="flex:1"></select>
-        <button id="loadPuzzle" class="primary">Load as regular</button>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <select id="lightningSlot">
-          <option value="">(active player)</option>
-        </select>
-        <button id="startLightning" class="primary">Start as lightning</button>
-        <a href="/designer.html" target="_blank" style="margin-left:auto">designer →</a>
-      </div>
-      <div class="preview-row">
-        <div>Category: <span id="curCategory" class="hint">—</span></div>
-        <div>Round: <span id="curRound">regular</span></div>
-        <div>Phase: <span id="curPhase">lobby</span></div>
+      <div class="row round-controls">
+        <button id="prevTurn" class="ghost">◀ Prev player</button>
+        <button id="nextTurn" class="ghost">Next player ▶</button>
+        <span class="hint">Guessed: <span id="guessed">—</span></span>
       </div>
     </section>
 
-    <section class="card">
-      <h2>Turn</h2>
-      <p>Active: <strong id="activeName">—</strong></p>
-      <div class="row">
-        <button id="prevTurn" class="ghost">◀ prev</button>
-        <button id="nextTurn" class="ghost">next ▶</button>
-      </div>
-      <p class="hint">Spun: <span id="spunValue">—</span> · Guessed: <span id="guessed">—</span></p>
-    </section>
-
-    <section class="card">
+    <!-- Solve attempt (regular rounds). Auto-check happens server-side on
+         case-insensitive match; this card is for when the typed text didn't
+         match or the player spoke the answer. -->
+    <section id="solveCard" class="card" hidden>
       <h2>Solve attempt</h2>
       <p id="pendingSolve" class="pending">No pending solve.</p>
       <div class="row">
         <button id="judgeCorrect" class="good" disabled>Correct</button>
         <button id="judgeWrong" class="danger" disabled>Wrong</button>
-        <!-- 10 s undo of the most recent judge (regular or lightning).
-             Hidden outside the window to keep the row uncluttered. -->
+        <button id="grantSolve" class="good">Grant active player the solve</button>
         <button id="undoJudgment" class="ghost" hidden>Undo (<span id="undoSecs">10</span>s)</button>
       </div>
       <div class="hint" id="lastGuessLine">—</div>
     </section>
 
-    <section class="card">
+    <!-- Lightning round (scripted, auto-triggered). Picks + reveal + judge. -->
+    <section id="lightningCard" class="card" hidden>
       <h2>Lightning round</h2>
       <p id="lightningInfo">Not active.</p>
       <div class="row">
@@ -130,33 +124,51 @@
         <button id="judgeLightningWrong" class="danger" disabled>Wrong</button>
       </div>
       <div class="row">
-        <button id="endLightning" class="ghost">Abort lightning round</button>
+        <button id="endLightning" class="ghost">End lightning round</button>
       </div>
     </section>
 
-    <section class="card">
-      <h2>Special rounds</h2>
-      <p class="hint" id="specialRoundInfo">Load a puzzle first for speed; toss-up loads its own; bonus needs a game winner. Toss-up uses the LAN fast-buzz setting above.</p>
+    <!-- Bonus round (winner only). Picks + reveal + 30s + judge. -->
+    <section id="bonusCard" class="card" hidden>
+      <h2>Bonus round</h2>
+      <p id="bonusInfo">Not active.</p>
       <div class="row">
-        <button id="startSpeedRound" class="primary">Start speed round</button>
-        <span class="hint" id="speedInfo"></span>
+        <button id="revealBonus" class="primary" disabled>Reveal picks &amp; start 30s</button>
+        <button id="judgeBonusCorrect" class="good" disabled>Correct</button>
+        <button id="judgeBonusWrong" class="danger" disabled>Wrong</button>
       </div>
       <div class="row">
-        <select id="tossupPuzzle" style="flex:1"></select>
-        <button id="startTossup" class="primary">Start toss-up</button>
-        <button id="endTossup" class="ghost" hidden>End toss-up</button>
+        <button id="endBonusRound" class="ghost">End bonus round</button>
       </div>
-      <div class="row">
-        <select id="bonusPuzzle" style="flex:1"></select>
-        <button id="startBonusRound" class="primary" disabled>Start bonus round</button>
-        <button id="endBonusRound" class="ghost" hidden>End bonus round</button>
-      </div>
-      <p class="hint" id="bonusStatus"></p>
     </section>
 
+    <!-- Scores: manual adjust is always available. -->
     <section class="card">
       <h2>Scores (manual adjust)</h2>
       <div id="scoreGrid" class="score-grid"></div>
+    </section>
+
+    <!-- Room admin: destructive controls segregated. Collapsed by default. -->
+    <section class="card">
+      <details class="room-admin">
+        <summary>Room admin</summary>
+        <div class="row">
+          <button id="endGame" class="danger">End game now</button>
+          <button id="resetGame" class="danger">Reset room</button>
+          <button id="deleteRoom" class="danger">Delete room</button>
+        </div>
+        <div class="row">
+          <label style="flex:1">
+            Change passphrase
+            <input id="roomPassphrase" type="text" maxlength="64" autocomplete="off" placeholder="new passphrase" data-lpignore="true" data-1p-ignore="true" data-form-type="other" name="roomSecret" />
+          </label>
+          <button id="setPassphrase" class="primary" type="button">Save</button>
+          <span id="passLockStatus" class="hint"></span>
+        </div>
+        <div class="row">
+          <a href="/designer.html" target="_blank">puzzle designer →</a>
+        </div>
+      </details>
     </section>
   </main>
   <script src="/room-client/room-client.js"></script>
