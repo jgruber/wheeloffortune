@@ -72,8 +72,19 @@ button.big {
   .letters { gap: 4px; }
   .letters button { font-size: 1rem; padding: 8px 0; }
 }
-.letters button.used { opacity: 0.25; pointer-events: none; }
 .letters button.vowel { background: #2d1b4f; }
+/* Guessed letters: dim fill, strike-through text, and visibly dropped
+   opacity so they're unmistakably different from the still-pickable keys. */
+.letters button.used {
+  background: #0a1324;
+  color: #4a5a78;
+  opacity: 0.55;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  box-shadow: inset 0 0 0 1px #1a2440;
+  pointer-events: none;
+}
+.letters button.used.vowel { background: #130a24; }
 
 .solve-row input { flex: 2; }
 .solve-row button { flex: 1; }
