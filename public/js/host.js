@@ -108,7 +108,7 @@
     if (ok) socket.emit('host:resetGame');
   });
   $endGame.addEventListener('click', async () => {
-    const ok = await modalConfirm('End the game now? The current leader is declared the winner.',
+    const ok = await modalConfirm('End the game now? The room will clear back to the lobby and players will have to re-enter their names.',
       { title: 'End game', okText: 'End game' });
     if (ok) socket.emit('host:endGame');
   });
