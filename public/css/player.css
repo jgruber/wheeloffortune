@@ -2,10 +2,17 @@ body.player { min-height: 100vh; }
 .player-main {
   max-width: 480px;
   margin: 10px auto;
-  padding: 0 12px 24px;
+  padding: 0 12px calc(24px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+/* Pin the puzzle mini-board to the top of the scroll area so it stays
+   visible when the soft keyboard pops open for the solve input. */
+.player-main #miniBoardWrap {
+  position: sticky;
+  top: 0;
+  z-index: 3;
 }
 .card {
   background: var(--panel);
@@ -20,8 +27,9 @@ body.player { min-height: 100vh; }
 
 .mini-status {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   color: var(--dim);
   font-size: 0.9rem;
 }
@@ -72,6 +80,7 @@ button.big {
 .letters button {
   padding: 10px 0;
   min-width: 0;
+  min-height: 44px;
   font-weight: 800;
   font-size: 1.1rem;
 }

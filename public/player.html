@@ -19,6 +19,14 @@
   </div>
 
   <main class="player-main">
+    <!-- Puzzle mini-board FIRST so the player can always see the puzzle —
+         when the soft keyboard pops open on the solve input, the puzzle
+         stays visible above it (made sticky in CSS). -->
+    <section id="miniBoardWrap" class="card" hidden>
+      <h3 id="miniCategory"></h3>
+      <div class="mini-board" id="miniBoard"></div>
+    </section>
+
     <!-- Name entry (shown until ready) -->
     <section id="nameEntry" class="card">
       <h2>You are <span id="slotLabel"></span></h2>
@@ -67,12 +75,6 @@
         <div id="picksDisplay" class="picks"></div>
         <button id="clearPickBtn" class="ghost">Remove last pick</button>
       </div>
-    </section>
-
-    <!-- Puzzle mini-board (so the player can see progress on their phone) -->
-    <section id="miniBoardWrap" class="card" hidden>
-      <h3 id="miniCategory"></h3>
-      <div class="mini-board" id="miniBoard"></div>
     </section>
 
     <!-- Game-over card: winner banner + personal exit. Room-scoped actions

@@ -251,6 +251,9 @@ button.ghost.small { background: transparent; color: var(--dim); border: 1px sol
   gap: 8px;
   flex-wrap: wrap;
   padding: 10px 14px;
+  padding-top: calc(10px + env(safe-area-inset-top));
+  padding-left: calc(14px + env(safe-area-inset-left));
+  padding-right: calc(14px + env(safe-area-inset-right));
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
