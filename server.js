@@ -1207,23 +1207,15 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  // Early game-over: pick the current leader by totalScore and declare them
-  // the winner immediately, regardless of rounds remaining.
+  // Early game-over: the host is bailing out mid-game, so clear the room
+  // right back to lobby (names, ready and totals all wiped). No winner
+  // screen, no 30-s auto-reset: the host clicked "End game now" and the
+  // room should be ready for a fresh group immediately.
   socket.on('host:endGame', () => {
     const room = getRoom(socket.data.room);
     if (room.phase === 'lobby') return;
-    clearTurnTimer(room);
-    room.pendingSolve = null;
-    room.activeSlot = null;
-    room.spunValue = null;
-    room.wheel = null;
-    room.bonus = null;
-    const winner = pickWinner(room);
-    room.winner = winner;
-    room.phase = 'over';
-    room.current = null;
-    setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
-    scheduleAutoReset(room);
+    resetGame(room);
+    setMsg(room, 'Game ended.', 2500);
     broadcast(room);
   });
 
