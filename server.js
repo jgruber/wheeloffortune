@@ -687,12 +687,14 @@ function advanceToNextRound(room) {
     return;
   }
   const def = room.plannedRounds[nextIdx];
+  // Update room.round BEFORE loadPuzzleIntoRoom so the round-robin starter
+  // formula inside loadPuzzleIntoRoom sees the new round number.
+  room.round = { type: def.type, roundNum: nextIdx + 1 };
   const r = loadPuzzleIntoRoom(room, def.puzzleId);
   if (!r.ok) {
     setMsg(room, `Load failed: ${r.error}`);
     return;
   }
-  room.round = { type: def.type, roundNum: nextIdx + 1 };
   if (def.type === 'regular') {
     // loadPuzzleIntoRoom already set phase='playing' and activeSlot.
     setMsg(room, `Round ${room.round.roundNum}`, 2500);
