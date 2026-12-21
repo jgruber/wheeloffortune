@@ -46,9 +46,10 @@
   const $solvedAnswer = document.getElementById('solvedAnswer');
   const $solvedScores = document.getElementById('solvedScores');
 
-  const $lightning = document.getElementById('lightning');
+  const $lightning = document.getElementById('lightningInline');
   const $lightningPlayer = document.getElementById('lightningPlayer');
-  const $lightningTimer = document.getElementById('lightningTimer');
+  const $lightningPie = document.getElementById('lightningPie');
+  const $lightningSec = document.getElementById('lightningSec');
   const $lightningPicks = document.getElementById('lightningPicks');
   const $lightningSolve = document.getElementById('lightningSolve');
 
@@ -527,6 +528,7 @@
     const b = state.bonus;
     if (!b || state.phase !== 'lightning') {
       $lightning.hidden = true;
+      stopLightningTimer();
       return;
     }
     $lightning.hidden = false;
@@ -551,27 +553,50 @@
     if (b.picksRevealed && b.timerEnd && !b.solved) {
       runLightningTimer(b.timerEnd);
     } else if (b.solved) {
-      $lightningTimer.textContent = b.solved === 'win' ? 'WIN' : b.solved === 'lose' ? 'LOSE' : 'TIME';
-      $lightningTimer.classList.toggle('warn', b.solved !== 'win');
+      stopLightningTimer();
+      const label = b.solved === 'win' ? 'WIN' : b.solved === 'lose' ? 'LOSE' : 'TIME';
+      $lightningSec.textContent = label;
+      $lightningSec.classList.toggle('warn', b.solved !== 'win');
+      $lightningPie.style.background = b.solved === 'win'
+        ? 'conic-gradient(#2a6f3d 0deg 360deg)'
+        : 'conic-gradient(#6b2020 0deg 360deg)';
     } else {
-      $lightningTimer.textContent = '—';
-      $lightningTimer.classList.remove('warn');
+      stopLightningTimer();
+      $lightningSec.textContent = '—';
+      $lightningSec.classList.remove('warn');
+      $lightningPie.style.background = 'conic-gradient(#fff 0deg 360deg)';
     }
 
     $lightningSolve.textContent = b.solveAttempt ? `Solving: "${b.solveAttempt}"` : '';
   }
 
-  let lightningTimerHandle = null;
+  // Lightning countdown pie: same conic-gradient trick as the pick-a-letter
+  // turn-timer, but on its own element so the two can run simultaneously
+  // (though lightning never overlaps a spin).
+  let lightningRAF = null;
+  let lightningExpiryKey = null;
+  function stopLightningTimer() {
+    if (lightningRAF) { cancelAnimationFrame(lightningRAF); lightningRAF = null; }
+    lightningExpiryKey = null;
+  }
   function runLightningTimer(endAt) {
-    if (lightningTimerHandle) clearInterval(lightningTimerHandle);
+    if (endAt === lightningExpiryKey && lightningRAF) return;
+    lightningExpiryKey = endAt;
+    $lightningSec.classList.remove('warn');
     function tick() {
-      const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
-      $lightningTimer.textContent = left;
-      $lightningTimer.classList.toggle('warn', left <= 3);
-      if (left === 0) clearInterval(lightningTimerHandle);
+      const remaining = Math.max(0, endAt - Date.now());
+      const fraction = remaining / 10000;
+      const whiteDeg = Math.max(0, Math.min(360, fraction * 360));
+      $lightningPie.style.background =
+        `conic-gradient(#fff 0deg ${whiteDeg}deg, #000 ${whiteDeg}deg 360deg)`;
+      const secs = Math.ceil(remaining / 1000);
+      $lightningSec.textContent = String(secs);
+      $lightningSec.classList.toggle('warn', secs <= 3 && remaining > 0);
+      if (remaining <= 0) { lightningRAF = null; return; }
+      lightningRAF = requestAnimationFrame(tick);
     }
+    if (lightningRAF) cancelAnimationFrame(lightningRAF);
     tick();
-    lightningTimerHandle = setInterval(tick, 200);
   }
 
   function escapeHtml(s) {

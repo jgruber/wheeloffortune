@@ -26,6 +26,22 @@
     <!-- Game play: board + scores -->
     <section id="play" class="play" hidden>
       <div class="category" id="category"></div>
+
+      <!-- Lightning round panel: sits ABOVE the board while active so the
+           picks + pie timer are front-and-center with the puzzle. Hidden
+           outside the lightning phase. -->
+      <div id="lightningInline" class="lightning-inline" hidden>
+        <div class="lightning-inline-main">
+          <div class="lightning-inline-label">LIGHTNING · <span id="lightningPlayer">—</span></div>
+          <div class="lightning-picks" id="lightningPicks"></div>
+          <div class="lightning-solve" id="lightningSolve"></div>
+        </div>
+        <div class="lightning-inline-timer">
+          <div class="lightning-pie" id="lightningPie"></div>
+          <div class="lightning-sec" id="lightningSec">—</div>
+        </div>
+      </div>
+
       <div class="board-frame">
         <div class="board-grid" id="boardGrid"></div>
       </div>
@@ -73,18 +89,6 @@
       </div>
     </section>
 
-    <!-- Lightning round overlay -->
-    <section id="lightning" class="lightning" hidden>
-      <div class="lightning-top">
-        <div>
-          <h2>Lightning Round</h2>
-          <p>Player: <span id="lightningPlayer"></span></p>
-        </div>
-        <div class="timer" id="lightningTimer">—</div>
-      </div>
-      <div class="lightning-picks" id="lightningPicks"></div>
-      <div class="lightning-solve" id="lightningSolve"></div>
-    </section>
   </main>
 
   <script src="/room-client/room-client.js"></script>
