@@ -541,14 +541,18 @@ const AUTO_RESET_MS = 30000;
 
 // Shared reset: clears per-game state back to a fresh lobby so the room is
 // ready for the next game. Called by host:resetGame AND by the post-game
-// auto-reset timer, so both paths leave the room in exactly the same shape.
-// Players are blanked out too (name, joined, ready) so the next lobby shows
-// "Scan to join" slots — a new game starts with fresh people.
-function resetGame(room) {
+// auto-reset timer. By default the player slots are wiped too (name, joined,
+// ready), so the next lobby shows "Scan to join" for a brand-new group —
+// that's what the 30-s auto-reset after a game ends wants. Pass
+// {keepPlayers:true} when the host explicitly resets mid-session so the
+// same people stay seated without re-entering their names.
+function resetGame(room, { keepPlayers = false } = {}) {
   room.players.forEach((pl) => {
-    pl.name = '';
-    pl.joined = false;
-    pl.ready = false;
+    if (!keepPlayers) {
+      pl.name = '';
+      pl.joined = false;
+      pl.ready = false;
+    }
     pl.roundScore = 0;
     pl.totalScore = 0;
   });
@@ -1168,7 +1172,7 @@ io.on('connection', (socket) => {
 
   socket.on('host:resetGame', () => {
     const room = getRoom(socket.data.room);
-    resetGame(room);
+    resetGame(room, { keepPlayers: true });
     broadcast(room);
   });
 
