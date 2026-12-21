@@ -99,6 +99,21 @@
       </div>
     </section>
 
+    <!-- Correct-solve pause: after any winning solve the game holds here
+         until the host clicks Next Puzzle. Shows who solved it, the answer,
+         and every player's current total. -->
+    <section id="solvedCard" class="card" hidden>
+      <h2 class="correct-heading">CORRECT!</h2>
+      <p class="correct-sub">
+        <strong id="solvedWho">—</strong> solved
+        <span class="correct-answer" id="solvedAnswer">—</span>
+      </p>
+      <div id="solvedScores" class="solved-scores"></div>
+      <div class="row">
+        <button id="nextPuzzle" class="primary big">Next Puzzle</button>
+      </div>
+    </section>
+
     <!-- Solve attempt (regular rounds). Auto-check happens server-side on
          case-insensitive match; this card is for when the typed text didn't
          match or the player spoke the answer. -->

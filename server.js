@@ -231,6 +231,10 @@ function newRoom(code) {
     // bonus-round puzzle is kept separately in bonusPuzzleId.
     plannedRounds: [],
     bonusPuzzleId: null,
+    // After any correct solve the room pauses on a CORRECT screen until the
+    // host clicks "Next Puzzle" (host:nextPuzzle). Shape:
+    // { solverSlot, solverName, answer, roundType, roundNum, nextLabel }.
+    solvedPause: null,
     winner: null, // { slot, name, totalScore } once game ends
     spunValue: null, // number | 'BANKRUPT' | 'LOSE_TURN'
     wheel: null, // { targetDeg, idx, startedAt }
@@ -304,6 +308,7 @@ function publicState(room) {
     // Shape summary of the scripted plan so clients can show "Round 2 / 5
     // (speed)" without the host having to track it manually.
     plannedRounds: room.plannedRounds.map((p) => ({ type: p.type })),
+    solvedPause: room.solvedPause,
     winner: room.winner,
     puzzles: room.puzzles.map((p) => ({ id: p.id, category: p.category, text: p.text })),
     wheelLayout: WHEEL,
@@ -572,6 +577,7 @@ function resetGame(room, { keepPlayers = false } = {}) {
   room.winner = null;
   room.plannedRounds = [];
   room.bonusPuzzleId = null;
+  room.solvedPause = null;
   room.round = { type: 'regular', roundNum: 1 };
   clearTurnTimer(room);
   clearAutoReset(room);
@@ -603,6 +609,66 @@ function pickGamePuzzles(difficulty, numRegular) {
   plan.push({ type: 'lightning', puzzleId: take(numRegular + 1) });
   const bonusPuzzleId = take(numRegular + 2);
   return { plan, bonusPuzzleId, puzzles: set.puzzles };
+}
+
+// Pause on a CORRECT screen after any winning solve. The solver's roundScore
+// is already banked into totalScore by the caller; this clears per-round
+// state (so no stale spin/pending-solve sticks around) and records what
+// the clients need to render the pause card: who solved it, the answer,
+// and a hint for the "Next Puzzle" button label. Does NOT advance — the
+// host:nextPuzzle handler does that when the host clicks Next.
+function enterSolvedPause(room, solverSlot) {
+  const solver = solverSlot != null ? room.players[solverSlot] : null;
+  const roundType = (room.round && room.round.type) || 'regular';
+  const roundNum = (room.round && room.round.roundNum) || 1;
+  // Work out what pressing "Next" will do, so the button can label itself.
+  let nextLabel = 'Next Puzzle';
+  if (room.plannedRounds && room.plannedRounds.length) {
+    // room.round.roundNum is 1-indexed; plannedRounds is 0-indexed.
+    const next = room.plannedRounds[roundNum]; // the round AFTER the current one
+    if (!next) nextLabel = 'Show Winner';
+    else if (next.type === 'speed') nextLabel = 'Start Speed Round';
+    else if (next.type === 'lightning') nextLabel = 'Start Lightning Round';
+    else nextLabel = 'Next Puzzle';
+  } else if (roundNum >= room.totalRounds) {
+    nextLabel = 'Show Winner';
+  }
+  room.players.forEach((pl) => { pl.roundScore = 0; });
+  room.activeSlot = null;
+  room.spunValue = null;
+  room.wheel = null;
+  room.pendingSolve = null;
+  clearTurnTimer(room);
+  room.solvedPause = {
+    solverSlot,
+    solverName: (solver && solver.name) || 'Player',
+    solverTotal: solver ? solver.totalScore : 0,
+    answer: currentAnswer(room),
+    roundType,
+    roundNum,
+    nextLabel,
+  };
+}
+
+// Act on a "Next Puzzle" click from the host. Mirrors the old auto-advance
+// logic that used to run inline inside every correct-solve path.
+function advanceFromSolvedPause(room) {
+  room.solvedPause = null;
+  if (room.plannedRounds && room.plannedRounds.length) {
+    advanceToNextRound(room);
+    return;
+  }
+  if (room.round.roundNum >= room.totalRounds) {
+    const winner = pickWinner(room);
+    room.winner = winner;
+    room.phase = 'over';
+    room.current = null;
+    setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
+    scheduleAutoReset(room);
+  } else {
+    room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
+    room.phase = 'playing';
+  }
 }
 
 // Load the next round in `plannedRounds` and kick it off with the right
@@ -844,27 +910,11 @@ function startSpeedTurn(room) {
 }
 
 function finishSpeedRound(room, solverSlot) {
-  clearTurnTimer(room);
-  room.players.forEach((pl) => { pl.roundScore = 0; });
-  room.activeSlot = null;
-  room.spunValue = null;
-  room.wheel = null;
+  // Speed round was solved — hand to the shared CORRECT pause so the host
+  // explicitly advances. Callers must bank the solver's roundScore into
+  // totalScore before calling us (enterSolvedPause zeroes roundScores).
   room.speed = null;
-  // End of this puzzle's round — mirror the solve-success flow in host:judge
-  // so game progression (next round / game over) stays consistent.
-  if (room.plannedRounds && room.plannedRounds.length) {
-    advanceToNextRound(room);
-  } else if (room.round.roundNum >= room.totalRounds) {
-    const winner = pickWinner(room);
-    room.winner = winner;
-    room.phase = 'over';
-    room.current = null;
-    setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
-    scheduleAutoReset(room);
-  } else {
-    room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
-    room.phase = 'playing';
-  }
+  enterSolvedPause(room, solverSlot);
   broadcast(room);
 }
 
@@ -1092,30 +1142,9 @@ io.on('connection', (socket) => {
       // Solver banks their OWN round score (classic WoF scoring). If a player
       // who hasn't earned anything this round solves, they bank $0 for it.
       if (player) player.totalScore += player.roundScore;
-      room.pendingSolve = null;
-      clearTurnTimer(room);
       setMsg(room, `${(player && player.name) || 'Player'} solved it!`, 4000);
-      room.players.forEach((pl) => { pl.roundScore = 0; });
-      // Round is over — nobody is "active" until the host loads the next puzzle.
-      // Prevents the previous active player's spin/solve buttons from staying live.
-      room.activeSlot = null;
-      room.spunValue = null;
-      room.wheel = null;
-
-      // End-of-round: either advance to next scripted round or finish the game.
-      if (room.plannedRounds && room.plannedRounds.length) {
-        advanceToNextRound(room);
-      } else if (room.round.roundNum >= room.totalRounds) {
-        const winner = pickWinner(room);
-        room.winner = winner;
-        room.phase = 'over';
-        room.current = null;
-        setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
-        scheduleAutoReset(room);
-      } else {
-        room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
-        // host loads the next puzzle
-      }
+      // Pause on the CORRECT screen; host:nextPuzzle advances the game.
+      enterSolvedPause(room, p.slot);
     } else {
       room.pendingSolve = null;
       setMsg(room, 'Wrong solve attempt.');
@@ -1314,25 +1343,8 @@ io.on('connection', (socket) => {
       revealAll(room);
       const player = room.players[slot];
       if (player) player.totalScore += player.roundScore;
-      room.pendingSolve = null;
-      clearTurnTimer(room);
       setMsg(room, `${(player && player.name) || 'Player'} solved it!`, 4000);
-      room.players.forEach((pl) => { pl.roundScore = 0; });
-      room.activeSlot = null;
-      room.spunValue = null;
-      room.wheel = null;
-      if (room.plannedRounds && room.plannedRounds.length) {
-        advanceToNextRound(room);
-      } else if (room.round.roundNum >= room.totalRounds) {
-        const winner = pickWinner(room);
-        room.winner = winner;
-        room.phase = 'over';
-        room.current = null;
-        setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
-        scheduleAutoReset(room);
-      } else {
-        room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
-      }
+      enterSolvedPause(room, slot);
     }
     broadcast(room);
   });
@@ -1349,25 +1361,17 @@ io.on('connection', (socket) => {
     revealAll(room);
     const player = room.players[slot];
     if (player) player.totalScore += player.roundScore;
-    room.pendingSolve = null;
-    clearTurnTimer(room);
     setMsg(room, `${(player && player.name) || 'Player'} solved it!`, 4000);
-    room.players.forEach((pl) => { pl.roundScore = 0; });
-    room.activeSlot = null;
-    room.spunValue = null;
-    room.wheel = null;
-    if (room.plannedRounds && room.plannedRounds.length) {
-      advanceToNextRound(room);
-    } else if (room.round.roundNum >= room.totalRounds) {
-      const winner = pickWinner(room);
-      room.winner = winner;
-      room.phase = 'over';
-      room.current = null;
-      setMsg(room, `${winner.name} wins with $${winner.totalScore.toLocaleString('en-US')}!`, 8000);
-      scheduleAutoReset(room);
-    } else {
-      room.round = { type: 'regular', roundNum: room.round.roundNum + 1 };
-    }
+    enterSolvedPause(room, slot);
+    broadcast(room);
+  });
+
+  // Host clicked "Next Puzzle" on the CORRECT screen. Clears the pause and
+  // runs the advance logic (next round, start speed/lightning, or game-over).
+  socket.on('host:nextPuzzle', () => {
+    const room = getRoom(socket.data.room);
+    if (!room.solvedPause) return;
+    advanceFromSolvedPause(room);
     broadcast(room);
   });
 
@@ -1464,8 +1468,11 @@ io.on('connection', (socket) => {
       b.solved = 'win';
       revealAll(room);
       const pl = room.players[room.activeSlot];
+      const solverSlot = room.activeSlot;
       if (pl) pl.totalScore += 10000;
       setMsg(room, `${(pl && pl.name) || 'Player'} wins the lightning round! +$10,000`, 5000);
+      room.bonus = null;
+      enterSolvedPause(room, solverSlot);
     }
     broadcast(room);
   });
@@ -1479,25 +1486,18 @@ io.on('connection', (socket) => {
       b.solved = 'win';
       revealAll(room);
       const pl = room.players[room.activeSlot];
+      const solverSlot = room.activeSlot;
       if (pl) pl.totalScore += 10000; // flat lightning bonus
       setMsg(room, `${(pl && pl.name) || 'Player'} wins the lightning round! +$10,000`, 5000);
+      // Pause on CORRECT. host:nextPuzzle advances (usually to game-over).
+      room.bonus = null;
+      enterSolvedPause(room, solverSlot);
     } else {
       b.solved = 'lose';
       revealAll(room);
       setMsg(room, 'Lightning round failed.', 4000);
     }
     broadcast(room);
-    // Scripted flow: let the result land on screen, then advance (usually
-    // to game-over since lightning is the last planned round).
-    if (room.plannedRounds && room.plannedRounds.length) {
-      setTimeout(() => {
-        if (!room.bonus || room.bonus !== b) return;
-        room.bonus = null;
-        room.players.forEach((pl) => { pl.roundScore = 0; });
-        advanceToNextRound(room);
-        broadcast(room);
-      }, 5000);
-    }
   });
 
   socket.on('host:endLightning', () => {
@@ -1560,7 +1560,13 @@ io.on('connection', (socket) => {
       const pl = room.players[slot];
       if (pl) pl.roundScore += room.speed.value * count;
       room.lastGuess = { letter: L, count, outcome: 'correct' };
-      if (!hasHiddenLetters(room)) { finishSpeedRound(room, slot); return; }
+      if (!hasHiddenLetters(room)) {
+        // Revealing the last letter effectively solves the puzzle — bank
+        // the solver's roundScore so it isn't lost by enterSolvedPause.
+        if (pl) pl.totalScore += pl.roundScore;
+        finishSpeedRound(room, slot);
+        return;
+      }
     } else {
       room.lastGuess = { letter: L, count: 0, outcome: 'wrong' };
       setMsg(room, `No ${L}'s.`, 2000);

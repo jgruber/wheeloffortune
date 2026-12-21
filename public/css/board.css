@@ -477,3 +477,68 @@ body.board .play {
   transition: opacity 240ms ease-out; text-align: center;
 }
 .wheel-announce.show { opacity: 1; }
+
+/* --- Solved (CORRECT!) overlay: covers the board after any winning solve
+       until the host clicks Next Puzzle. --- */
+.solved-overlay[hidden] { display: none; }
+.solved-overlay {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at center, #1a4625 0%, #000 70%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 35;
+  padding: 24px;
+}
+.solved-inner { text-align: center; max-width: min(1200px, 100%); width: 100%; }
+.solved-correct {
+  color: #ffd84a;
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: clamp(2.4rem, 8vw, 6rem);
+  letter-spacing: 10px;
+  text-shadow: 0 6px 24px rgba(0,0,0,0.9), 0 0 24px rgba(255,216,74,0.4);
+}
+.solved-who {
+  color: #ffffff;
+  font-family: Georgia, serif;
+  font-size: clamp(1.2rem, 3vw, 2rem);
+  margin: 10px 0 4px;
+  opacity: 0.9;
+}
+.solved-answer {
+  color: #ffd84a;
+  font-family: "Cooper Black", Georgia, serif;
+  font-weight: 900;
+  font-size: clamp(2rem, 7vw, 5rem);
+  letter-spacing: 0.04em;
+  margin: 6px 0 24px;
+  text-shadow: 0 4px 16px rgba(0,0,0,0.9);
+}
+.solved-scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.solved-score {
+  background: rgba(0,0,0,0.45);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.solved-score .n {
+  color: #cfd8e3;
+  font-size: clamp(0.9rem, 1.6vw, 1.1rem);
+  margin-bottom: 4px;
+}
+.solved-score .v {
+  color: #ffffff;
+  font-weight: 800;
+  font-size: clamp(1.4rem, 3.4vw, 2.2rem);
+}
+.solved-score.winner {
+  background: rgba(255,216,74,0.14);
+  border-color: rgba(255,216,74,0.6);
+}
+.solved-score.winner .v { color: #ffd84a; }

@@ -41,6 +41,11 @@
   const $winnerName = document.getElementById('winnerName');
   const $winnerScore = document.getElementById('winnerScore');
 
+  const $solvedOverlay = document.getElementById('solvedOverlay');
+  const $solvedWho = document.getElementById('solvedWho');
+  const $solvedAnswer = document.getElementById('solvedAnswer');
+  const $solvedScores = document.getElementById('solvedScores');
+
   const $lightning = document.getElementById('lightning');
   const $lightningPlayer = document.getElementById('lightningPlayer');
   const $lightningTimer = document.getElementById('lightningTimer');
@@ -577,6 +582,7 @@
     if (!wheelBuilt && state.wheelLayout) buildWheel(state.wheelLayout);
     if (state.phase === 'lobby') {
       renderLobby(state);
+      $solvedOverlay.hidden = true;
       return;
     }
     $lobby.hidden = true;
@@ -589,7 +595,26 @@
     runWheel(state);
     renderTurnTimer(state);
     renderWinner(state);
+    renderSolvedOverlay(state);
     playOutcomeSounds(state);
+  }
+
+  function renderSolvedOverlay(state) {
+    if (!state.solvedPause) { $solvedOverlay.hidden = true; return; }
+    const sp = state.solvedPause;
+    $solvedWho.textContent = sp.solverName || 'Player';
+    $solvedAnswer.textContent = sp.answer || '—';
+    $solvedScores.innerHTML = '';
+    state.players.slice(0, state.numPlayers).forEach((pl, i) => {
+      const chip = document.createElement('div');
+      chip.className = 'solved-score' + (i === sp.solverSlot ? ' winner' : '');
+      const n = document.createElement('div'); n.className = 'n'; n.textContent = pl.name || `Player ${i + 1}`;
+      const v = document.createElement('div'); v.className = 'v';
+      v.textContent = '$' + Number(pl.totalScore || 0).toLocaleString('en-US');
+      chip.appendChild(n); chip.appendChild(v);
+      $solvedScores.appendChild(chip);
+    });
+    $solvedOverlay.hidden = false;
   }
 
   let lastWinnerSlot = null;

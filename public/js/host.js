@@ -10,6 +10,11 @@
   const $setupCard = document.getElementById('setupCard');
   const $roundCard = document.getElementById('roundCard');
   const $roundHeading = document.getElementById('roundHeading');
+  const $solvedCard = document.getElementById('solvedCard');
+  const $solvedWho = document.getElementById('solvedWho');
+  const $solvedAnswer = document.getElementById('solvedAnswer');
+  const $solvedScores = document.getElementById('solvedScores');
+  const $nextPuzzle = document.getElementById('nextPuzzle');
   const $solveCard = document.getElementById('solveCard');
   const $lightningCard = document.getElementById('lightningCard');
   const $bonusCard = document.getElementById('bonusCard');
@@ -156,6 +161,7 @@
   $judgeCorrect.addEventListener('click', () => socket.emit('host:judge', { outcome: 'correct' }));
   $judgeWrong.addEventListener('click', () => socket.emit('host:judge', { outcome: 'wrong' }));
   $grantSolve.addEventListener('click', () => socket.emit('host:grantSolve'));
+  $nextPuzzle.addEventListener('click', () => socket.emit('host:nextPuzzle'));
   $revealLightning.addEventListener('click', () => socket.emit('host:revealLightning'));
   $judgeLightningCorrect.addEventListener('click', () => socket.emit('host:judgeLightning', { outcome: 'correct' }));
   $judgeLightningWrong.addEventListener('click', () => socket.emit('host:judgeLightning', { outcome: 'wrong' }));
@@ -281,14 +287,33 @@
     renderScoreGrid(state);
 
     // Visibility: setup card only in lobby; round/solve/lightning/bonus cards
-    // only when their phase is active.
+    // only when their phase is active. When a correct solve is pending the
+    // host's "Next Puzzle" click, swap every other round card for solvedCard.
     const inLobby = state.phase === 'lobby';
     const over = state.phase === 'over' && !!state.winner;
+    const paused = !!state.solvedPause;
     $setupCard.hidden = !inLobby;
-    $roundCard.hidden = inLobby || over;
-    $solveCard.hidden = state.phase !== 'playing';
-    $lightningCard.hidden = state.phase !== 'lightning';
-    $bonusCard.hidden = state.phase !== 'bonus';
+    $solvedCard.hidden = !paused;
+    $roundCard.hidden = inLobby || over || paused;
+    $solveCard.hidden = state.phase !== 'playing' || paused;
+    $lightningCard.hidden = state.phase !== 'lightning' || paused;
+    $bonusCard.hidden = state.phase !== 'bonus' || paused;
+
+    if (paused) {
+      const sp = state.solvedPause;
+      $solvedWho.textContent = sp.solverName || 'Player';
+      $solvedAnswer.textContent = sp.answer || '—';
+      $nextPuzzle.textContent = sp.nextLabel || 'Next Puzzle';
+      // Totals strip: every player with their current bank.
+      $solvedScores.innerHTML = '';
+      state.players.slice(0, state.numPlayers).forEach((pl, i) => {
+        const chip = document.createElement('div');
+        chip.className = 'solved-score' + (i === sp.solverSlot ? ' winner' : '');
+        chip.innerHTML = `<div class="n">${escapeHtml(pl.name || 'Player ' + (i + 1))}</div>` +
+                        `<div class="v">$${fmt(pl.totalScore || 0)}</div>`;
+        $solvedScores.appendChild(chip);
+      });
+    }
     $startGame.disabled = state.players.slice(0, state.numPlayers).every((p) => !p.joined);
 
     // Round heading: "Round 2 of 5 · Regular" / "Speed" / "Lightning" / "Bonus"

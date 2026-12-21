@@ -40,6 +40,13 @@ body.player { min-height: 100vh; }
   color: #211a04;
   font-weight: 800;
 }
+.active-banner.solved {
+  background: #1a4625;
+  color: #ffd84a;
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: 0.04em;
+}
 
 .controls { text-align: center; }
 button.big {

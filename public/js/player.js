@@ -199,7 +199,8 @@
     $letters.innerHTML = '';
     const isActive = state.activeSlot === slot;
     const phase = state.phase;
-    const canAct = isActive && (phase === 'playing' || phase === 'lightning' || phase === 'speed' || phase === 'bonus');
+    const paused = !!state.solvedPause;
+    const canAct = !paused && isActive && (phase === 'playing' || phase === 'lightning' || phase === 'speed' || phase === 'bonus');
     const spun = state.spunValue;
     const inLightning = phase === 'lightning';
     const inBonusPicks = phase === 'bonus';
@@ -344,8 +345,11 @@
     const myTossupLockedOut = !!(t && t.lockedOut && t.lockedOut.includes(slot));
 
     const bonusPicksRevealed = !!(state.bonus && state.bonus.picksRevealed);
-    $activeBanner.classList.toggle('active', isActive || (inTossup && !myTossupLockedOut));
+    const paused = !!state.solvedPause;
+    $activeBanner.classList.toggle('active', !paused && (isActive || (inTossup && !myTossupLockedOut)));
+    $activeBanner.classList.toggle('solved', paused);
     $activeBanner.textContent =
+      paused ? `CORRECT! ${state.solvedPause.solverName || 'Player'} solved it.` :
       phase === 'lobby' ? 'Waiting for host…' :
       inTossup ? (myTossupLockedOut
                     ? "You're out of this toss-up."
@@ -362,6 +366,7 @@
     // Spin is disabled in every non-'playing' phase (user requirement) and
     // during the usual "already-spun / someone's solving / no puzzle" states.
     $spinBtn.disabled =
+      paused ||
       phase !== 'playing' ||
       !isActive ||
       typeof state.spunValue === 'number' ||
@@ -397,6 +402,7 @@
     // player not locked out and before a winner), bonus (the winner, after
     // picks revealed and before an outcome).
     $solveBtn.disabled =
+      paused ||
       !state.current ||
       (inLightning ? (!isActive || !state.bonus || !state.bonus.picksRevealed || !!state.bonus.solved) :
        inSpeed     ? !isActive :
