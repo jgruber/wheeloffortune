@@ -206,3 +206,29 @@ button.big {
 }
 .roster-latency.warn { color: #fbbf24; border-color: rgba(251,191,36,0.3); }
 .roster-latency.bad  { color: #ef4444; border-color: rgba(239,68,68,0.3); }
+
+/* Topbar name + pencil to change it without losing your seat. */
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.brand-row .brand {
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edit-name-btn {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.25);
+  color: var(--fg);
+  padding: 2px 8px;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.edit-name-btn:hover { background: rgba(255,255,255,0.08); }

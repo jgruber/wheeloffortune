@@ -112,6 +112,24 @@
     isReady = true;
     socket.emit('player:setName', { slot, name, ready: true });
   });
+
+  // Pencil icon in the topbar: change your name without losing your seat.
+  // Available whenever we're past the name-entry card; keeps ready state so
+  // play continues seamlessly.
+  const $editNameBtn = document.getElementById('editNameBtn');
+  $editNameBtn.addEventListener('click', async () => {
+    if (slot == null) return;
+    const current = (WOF.state && WOF.state.players && WOF.state.players[slot] && WOF.state.players[slot].name) || '';
+    const next = await window.modalPrompt('Change your name', {
+      defaultValue: current,
+      okText: 'Save',
+      placeholder: `Player ${slot + 1}`,
+      allowEmpty: true,
+    });
+    if (next == null) return; // cancelled
+    const trimmed = String(next).trim() || `Player ${slot + 1}`;
+    socket.emit('player:setName', { slot, name: trimmed, ready: true });
+  });
   $pickSlotBtn.addEventListener('click', () => {
     isReady = false;
     showSlotPicker((WOF.state && WOF.state.numPlayers) || 3);
@@ -301,8 +319,12 @@
       return;
     }
     $slotLabel.textContent = `Player ${slot + 1}`;
-    $brand.textContent = `Player ${slot + 1}`;
     const me = state.players[slot];
+    // Topbar shows your chosen name (or the slot label as fallback). Pencil
+    // affordance only appears once you've got a name on the server so people
+    // don't try to "edit" before readying in.
+    $brand.textContent = (me && me.name) ? me.name : `Player ${slot + 1}`;
+    $editNameBtn.hidden = !(me && me.name);
 
     // If the server reset this slot (post-game auto-reset or host:resetGame),
     // forget the client-side ready flag and blank the name input so the
