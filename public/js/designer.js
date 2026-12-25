@@ -274,4 +274,31 @@
   socket.on('connect', () => {
     socket.emit('designer:list', null, (res) => { if (res) applyPayload(res); });
   });
+
+  // ---- MCP info panel: substitute this server's real URL into examples ----
+  (function fillMcpInfo() {
+    const base = window.location.origin;
+    const url = base + '/mcp';
+    const $mcpUrl = document.getElementById('mcpUrl');
+    if ($mcpUrl) $mcpUrl.textContent = 'POST ' + url;
+    const $copy = document.getElementById('copyMcpUrl');
+    if ($copy) {
+      $copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+          const prev = $copy.textContent;
+          $copy.textContent = 'Copied';
+          setTimeout(() => { $copy.textContent = prev; }, 1200);
+        } catch (_) {
+          $copy.textContent = 'Copy failed';
+        }
+      });
+    }
+    ['mcpConfig', 'mcpExampleList', 'mcpExampleSave'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const code = el.querySelector('code') || el;
+      code.textContent = code.textContent.replace(/https:\/\/example\.invalid\/mcp/g, url);
+    });
+  })();
 })();

@@ -1913,24 +1913,27 @@ io.on('connection', (socket) => {
     return r.phase !== 'lobby' && r.phase !== 'over';
   }
 
-  socket.on('designer:list', (_, cb) => {
+  socket.on('designer:list', (arg, cb) => {
+    const setId = arg && typeof arg === 'object' ? arg.setId : null;
     const data = loadData();
-    cb && cb({ puzzles: activeSet(data).puzzles, sets: setsSummary(data), activeSetId: data.activeSetId });
+    const set = setId ? data.sets.find((s) => s.id === setId) : activeSet(data);
+    if (!set) return cb && cb({ ok: false, error: 'Unknown set.' });
+    cb && cb({ ok: true, puzzles: set.puzzles, setId: set.id, sets: setsSummary(data), activeSetId: data.activeSetId });
   });
 
-  socket.on('designer:save', ({ id, category, text }, cb) => {
+  socket.on('designer:save', ({ id, category, text, setId }, cb) => {
     if (designerLocked(socket)) return cb && cb({ ok: false, error: 'game_in_session' });
     const data = loadData();
-    const set = activeSet(data);
+    const set = setId ? data.sets.find((s) => s.id === setId) : activeSet(data);
+    if (!set) return cb && cb({ ok: false, error: 'Unknown set.' });
     const laid = layoutPuzzle(text || '');
     if (!laid.ok) return cb && cb({ ok: false, error: laid.error });
     const cat = String(category || '').toUpperCase().trim().slice(0, 40) || 'PHRASE';
     if (id) {
       const p = set.puzzles.find((x) => x.id === id);
-      if (p) {
-        p.category = cat;
-        p.text = String(text || '').toUpperCase().trim();
-      }
+      if (!p) return cb && cb({ ok: false, error: 'Puzzle not found in set.' });
+      p.category = cat;
+      p.text = String(text || '').toUpperCase().trim();
     } else {
       set.puzzles.push({
         id: 'p' + Date.now().toString(36),
@@ -1940,17 +1943,20 @@ io.on('connection', (socket) => {
     }
     saveData(data);
     broadcastPuzzleChange(data);
-    cb && cb({ ok: true, puzzles: set.puzzles, sets: setsSummary(data), activeSetId: data.activeSetId });
+    cb && cb({ ok: true, puzzles: set.puzzles, setId: set.id, sets: setsSummary(data), activeSetId: data.activeSetId });
   });
 
-  socket.on('designer:delete', ({ id }, cb) => {
+  socket.on('designer:delete', ({ id, setId }, cb) => {
     if (designerLocked(socket)) return cb && cb({ ok: false, error: 'game_in_session' });
     const data = loadData();
-    const set = activeSet(data);
+    const set = setId ? data.sets.find((s) => s.id === setId) : activeSet(data);
+    if (!set) return cb && cb({ ok: false, error: 'Unknown set.' });
+    const before = set.puzzles.length;
     set.puzzles = set.puzzles.filter((p) => p.id !== id);
+    if (set.puzzles.length === before) return cb && cb({ ok: false, error: 'Puzzle not found in set.' });
     saveData(data);
     broadcastPuzzleChange(data);
-    cb && cb({ ok: true, puzzles: set.puzzles, sets: setsSummary(data), activeSetId: data.activeSetId });
+    cb && cb({ ok: true, puzzles: set.puzzles, setId: set.id, sets: setsSummary(data), activeSetId: data.activeSetId });
   });
 
   socket.on('designer:preview', ({ text }, cb) => {

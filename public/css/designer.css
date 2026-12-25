@@ -162,3 +162,97 @@ body.locked .designer-main { visibility: hidden; }
   font-size: 0.8rem;
   flex-shrink: 0;
 }
+
+.mcp-info {
+  max-width: 1200px;
+  margin: 8px auto 40px;
+  padding: 0 18px;
+}
+.mcp-info > summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-weight: 600;
+  list-style: none;
+}
+.mcp-info > summary::-webkit-details-marker { display: none; }
+.mcp-info > summary::before {
+  content: '▸ ';
+  color: var(--accent);
+  margin-right: 6px;
+}
+.mcp-info[open] > summary::before { content: '▾ '; }
+.mcp-info-body {
+  padding: 14px 16px 18px;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+}
+.mcp-info-body h3 {
+  margin: 18px 0 6px;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+.mcp-info-body h3:first-of-type { margin-top: 10px; }
+.mcp-info-body p { margin: 6px 0; line-height: 1.45; }
+.mcp-info-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+.mcp-info-body pre {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.mcp-info-body pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  display: block;
+  white-space: pre;
+}
+.mcp-info-body ul.mcp-tool-list {
+  list-style: disc;
+  padding-left: 22px;
+  margin: 6px 0;
+  display: block;
+  max-height: none;
+  overflow: visible;
+  background: none;
+  border: none;
+}
+.mcp-info-body ul.mcp-tool-list li {
+  display: list-item;
+  padding: 2px 0;
+  background: none;
+  border: none;
+  margin: 0;
+}
+.mcp-info-body a { color: var(--accent); }
+.mcp-endpoint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mcp-endpoint code {
+  font-size: 0.95rem;
+  padding: 4px 10px;
+}
+.mcp-info-body .hint {
+  color: var(--dim);
+  font-size: 0.85rem;
+}

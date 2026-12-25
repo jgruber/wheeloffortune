@@ -254,20 +254,25 @@ function mountMcp(app, { port, rooms }) {
   mcp.registerTool(
     'list_puzzles',
     {
-      title: 'List puzzles in the active set',
-      description: 'Returns every puzzle id/category/text in the active puzzle set (puzzles available to load). Requires the passphrase of any existing room — puzzle sets are server-wide, but the agent must be authenticated to a room to read them.',
-      inputSchema: { room: z.string(), passphrase: z.string() },
+      title: 'List puzzles in a set',
+      description: 'Returns every puzzle id/category/text in the given puzzle set, or in the active set if setId is omitted. Also returns the server-wide set list. Requires the passphrase of any existing room — puzzle sets are server-wide, but the agent must authenticate against a room to read them.',
+      inputSchema: {
+        room: z.string(),
+        passphrase: z.string(),
+        setId: z.string().optional().describe('Set to list. Omit to list the active set.'),
+      },
     },
-    async ({ room, passphrase }) => {
+    async ({ room, passphrase, setId }) => {
       const code = sanitizeCode(room);
       const _r = await runLoopback(port, code, { role: 'designer', passphrase }, async (api) => {
-        const res = await api.request('designer:list', null);
+        const res = await api.request('designer:list', { setId });
         return res || {};
       });
       if (_r.joinError === 'passphrase_required') return errResult('passphrase_required', { room: code });
       if (_r.joinError === 'room_not_found') return errResult('room_not_found', { room: code });
       const extra = _r.extra || {};
-      return textResult({ puzzles: extra.puzzles || [], sets: extra.sets || [], activeSetId: extra.activeSetId || null });
+      if (extra.ok === false) return errResult(extra.error || 'list_puzzles failed');
+      return textResult({ puzzles: extra.puzzles || [], setId: extra.setId || null, sets: extra.sets || [], activeSetId: extra.activeSetId || null });
     }
   );
 
@@ -708,40 +713,46 @@ function mountMcp(app, { port, rooms }) {
   mcp.registerTool(
     'save_puzzle',
     {
-      title: 'Create or update a puzzle in the active set',
-      description: 'Adds a new puzzle (id omitted) or updates an existing one (id given) in the currently active puzzle set. Text must fit the 12/14/14/12 board — use preview_puzzle_layout first if unsure.',
+      title: 'Create or update a puzzle in a set',
+      description: 'Adds a new puzzle (id omitted) or updates an existing one (id given) in the target puzzle set. If setId is omitted the active set is used; pass setId to augment a non-active set without disturbing a live game drawing from the active set. Text must fit the 12/14/14/12 board — use preview_puzzle_layout first if unsure.',
       inputSchema: {
         room: z.string(),
         passphrase: z.string(),
         text: z.string().min(1),
         category: z.string().optional(),
         id: z.string().optional().describe('Omit to create a new puzzle; include the id of an existing puzzle to update it in place.'),
+        setId: z.string().optional().describe('Target set. Omit to use the active set.'),
       },
     },
-    async ({ room, passphrase, text, category, id }) => {
+    async ({ room, passphrase, text, category, id, setId }) => {
       const r = await designerAction(room, passphrase, async (api) =>
-        (await api.request('designer:save', { id, text, category })) || {}
+        (await api.request('designer:save', { id, text, category, setId })) || {}
       );
       if (r.err) return r.err;
       if (!r.extra.ok) return errResult(r.extra.error || 'save_puzzle failed');
-      return textResult({ ok: true, puzzles: r.extra.puzzles, activeSetId: r.extra.activeSetId });
+      return textResult({ ok: true, puzzles: r.extra.puzzles, setId: r.extra.setId, activeSetId: r.extra.activeSetId });
     }
   );
 
   mcp.registerTool(
     'delete_puzzle',
     {
-      title: 'Delete a puzzle from the active set',
-      description: 'Permanently removes the puzzle with the given id from the currently active puzzle set.',
-      inputSchema: { room: z.string(), passphrase: z.string(), id: z.string() },
+      title: 'Delete a puzzle from a set',
+      description: 'Permanently removes the puzzle with the given id. If setId is omitted the active set is used; pass setId to remove a puzzle from a non-active set.',
+      inputSchema: {
+        room: z.string(),
+        passphrase: z.string(),
+        id: z.string(),
+        setId: z.string().optional().describe('Target set. Omit to use the active set.'),
+      },
     },
-    async ({ room, passphrase, id }) => {
+    async ({ room, passphrase, id, setId }) => {
       const r = await designerAction(room, passphrase, async (api) =>
-        (await api.request('designer:delete', { id })) || {}
+        (await api.request('designer:delete', { id, setId })) || {}
       );
       if (r.err) return r.err;
       if (!r.extra.ok) return errResult(r.extra.error || 'delete_puzzle failed');
-      return textResult({ ok: true, puzzles: r.extra.puzzles, activeSetId: r.extra.activeSetId });
+      return textResult({ ok: true, puzzles: r.extra.puzzles, setId: r.extra.setId, activeSetId: r.extra.activeSetId });
     }
   );
 

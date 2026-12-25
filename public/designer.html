@@ -55,6 +55,102 @@
       <ul id="puzzles"></ul>
     </section>
   </main>
+  <details class="mcp-info">
+    <summary>Design with an agent (MCP endpoint)</summary>
+    <div class="mcp-info-body">
+      <p>
+        This server speaks the
+        <a href="https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#streamable-http" target="_blank" rel="noopener">Model Context Protocol</a>
+        over Streamable HTTP in <em>stateless</em> mode. Any MCP-capable agent (Claude Desktop, Claude Code, Cursor, custom clients) can connect to the endpoint below and run the designer tools to create sets and add, update, or remove puzzles.
+      </p>
+
+      <h3>Endpoint</h3>
+      <p class="mcp-endpoint">
+        <code id="mcpUrl">POST /mcp</code>
+        <button id="copyMcpUrl" class="ghost small" type="button">Copy URL</button>
+      </p>
+      <p class="hint">
+        Stateless: every JSON-RPC request opens a fresh session, so no <code>Mcp-Session-Id</code> header is needed. Use POST only (GET returns 405).
+      </p>
+
+      <h3>Authentication</h3>
+      <p>
+        Every designer tool takes <code>room</code> + <code>passphrase</code>. Puzzle sets are server-wide, but the agent must join a room to touch them. The default <code>WHEEL</code> room's passphrase is <code>wheel</code> out of the box (or whatever <code>WHEEL_DEFAULT_PASSPHRASE</code> was set to at startup). Change it from any host screen before you hand the endpoint to an untrusted agent.
+      </p>
+
+      <h3>Designer tools</h3>
+      <ul class="mcp-tool-list">
+        <li><code>list_puzzle_sets</code> — list every set (id, name, puzzle count), and which is active.</li>
+        <li><code>list_puzzles</code> — list puzzles in the active set, or in a specific <code>setId</code>.</li>
+        <li><code>preview_puzzle_layout</code> — check that text fits the 12/14/14/12 board before saving.</li>
+        <li><code>create_puzzle_set</code> — create a new empty set (becomes active).</li>
+        <li><code>switch_puzzle_set</code> — change which set the next <code>host_load_puzzle</code> draws from.</li>
+        <li><code>delete_puzzle_set</code> — remove a set (not allowed if it is the last remaining).</li>
+        <li><code>save_puzzle</code> — add a puzzle (omit <code>id</code>) or update one (give its <code>id</code>). Pass <code>setId</code> to target a specific set.</li>
+        <li><code>delete_puzzle</code> — remove a puzzle by id. Pass <code>setId</code> to target a specific set.</li>
+      </ul>
+      <p class="hint">
+        Writes are refused while the room's own game is in session — a running round returns <code>game_in_session</code>. Reset the game or wait for it to end.
+      </p>
+
+      <h3>Configure Claude Desktop / Code</h3>
+      <p>Add to the MCP client config (JSON):</p>
+<pre id="mcpConfig"><code>{
+  "mcpServers": {
+    "wheel-of-fortune": {
+      "type": "http",
+      "url": "https://example.invalid/mcp"
+    }
+  }
+}</code></pre>
+
+      <h3>Raw example (curl)</h3>
+      <p>List the tools this server advertises:</p>
+<pre id="mcpExampleList"><code>curl -s https://example.invalid/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'</code></pre>
+
+      <p>Add a puzzle to a specific set:</p>
+<pre id="mcpExampleSave"><code>curl -s https://example.invalid/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{
+    "jsonrpc":"2.0","id":2,"method":"tools/call",
+    "params":{
+      "name":"save_puzzle",
+      "arguments":{
+        "room":"WHEEL",
+        "passphrase":"wheel",
+        "setId":"halloween-classics",
+        "category":"PHRASE",
+        "text":"ITS A TREAT NOT A TRICK"
+      }
+    }
+  }'</code></pre>
+
+      <h3>Give an agent its brief</h3>
+      <p>Paste this verbatim into the agent's instructions once the server is configured:</p>
+<pre id="mcpBrief"><code>You are connected to the "wheel-of-fortune" MCP server.
+Use these tools to design puzzle sets for a Wheel of Fortune board.
+Board layout: four rows of 12/14/14/12 cells; letters only, spaces and punctuation
+are placed automatically. Whole words cannot be split across rows.
+
+Workflow:
+  1. Call list_puzzle_sets to see what already exists.
+  2. If you need a new set, call create_puzzle_set with a short name.
+     (It becomes the active set — call switch_puzzle_set to go back if needed.)
+  3. For each puzzle idea:
+       a. Call preview_puzzle_layout({ text }) to confirm it fits the board.
+       b. If ok, call save_puzzle({ setId, category, text }) — omit "id" to add new.
+  4. To revise a puzzle, call save_puzzle({ setId, id, category, text }).
+  5. To remove a puzzle, call delete_puzzle({ setId, id }).
+
+Every call also needs room + passphrase; use room="WHEEL" and the passphrase the
+user gave you. Writes fail with "game_in_session" if a round is running in that
+room — wait or pick a different room.</code></pre>
+    </div>
+  </details>
   <script src="/room-client/room-client.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/modals.js"></script>
