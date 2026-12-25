@@ -181,15 +181,6 @@ const LIGHTNING_SECONDS = 10;
 const BONUS_ROUND_SECONDS = 30; // winner's final-puzzle timer
 const VOWEL_COST = 250;
 
-// Difficulty selector on the host → set name used to pick puzzles for the game.
-// Matches the three built-in sets. A missing set falls back to the active one.
-const DIFFICULTY_TO_SET_NAME = {
-  easy: 'Easy',
-  medium: 'Medium',
-  hard: 'Difficult',
-};
-const DIFFICULTIES = ['easy', 'medium', 'hard'];
-const DEFAULT_DIFFICULTY = 'medium';
 const DEFAULT_REGULAR_ROUNDS = 3;
 
 // ---------- room state ----------
@@ -222,9 +213,10 @@ function newRoom(code) {
     current: null, // { puzzleId, category, cache, revealed }
     round: { type: 'regular', roundNum: 1 },
     totalRounds: 3,
-    // Difficulty of the active game. Chosen by host at start, maps to a puzzle
-    // set name via DIFFICULTY_TO_SET_NAME; default is medium.
-    difficulty: DEFAULT_DIFFICULTY,
+    // Puzzle set to draw from when the host starts a game. null means "use
+    // whichever set is active at start time" so an untouched room always
+    // works with whatever set a human last loaded in the designer.
+    startSetId: null,
     regularRounds: DEFAULT_REGULAR_ROUNDS,
     // Scripted sequence of rounds for the current game: [{type, puzzleId}, ...]
     // Built at host:startGame; advanceToNextRound walks through it. The winner's
@@ -303,7 +295,8 @@ function publicState(room) {
     turnTimer: room.turnTimer,
     autoResetTimer: room.autoResetTimer,
     totalRounds: room.totalRounds,
-    difficulty: room.difficulty,
+    startSetId: room.startSetId,
+    sets: loadData().sets.map((s) => ({ id: s.id, name: s.name, count: s.puzzles.length })),
     regularRounds: room.regularRounds,
     // Shape summary of the scripted plan so clients can show "Round 2 / 5
     // (speed)" without the host having to track it manually.
@@ -587,12 +580,11 @@ function resetGame(room, { keepPlayers = false } = {}) {
 // Build the scripted sequence of {type, puzzleId} entries for a new game:
 // `numRegular` regular rounds, then speed, then lightning. The winner's
 // bonus-round puzzle is returned separately as bonusPuzzleId. Puzzles come
-// from the set that matches `difficulty`; falls back to the active set when
-// that difficulty isn't represented.
-function pickGamePuzzles(difficulty, numRegular) {
+// from the set whose id matches `setId`; falls back to the active set when
+// that id isn't found or the set is empty.
+function pickGamePuzzles(setId, numRegular) {
   const data = loadData();
-  const setName = DIFFICULTY_TO_SET_NAME[difficulty] || null;
-  let set = setName ? data.sets.find((s) => s.name === setName) : null;
+  let set = setId ? data.sets.find((s) => s.id === setId) : null;
   if (!set || !set.puzzles || !set.puzzles.length) set = activeSet(data);
   const pool = (set && Array.isArray(set.puzzles)) ? set.puzzles.slice() : [];
   // Shuffle the pool and pull the first N we need. Guard against a short pool
@@ -601,14 +593,14 @@ function pickGamePuzzles(difficulty, numRegular) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  if (!pool.length) return { plan: [], bonusPuzzleId: null, puzzles: [] };
+  if (!pool.length) return { plan: [], bonusPuzzleId: null, puzzles: [], setId: null };
   const take = (i) => pool[i % pool.length].id;
   const plan = [];
   for (let i = 0; i < numRegular; i++) plan.push({ type: 'regular', puzzleId: take(i) });
   plan.push({ type: 'speed', puzzleId: take(numRegular) });
   plan.push({ type: 'lightning', puzzleId: take(numRegular + 1) });
   const bonusPuzzleId = take(numRegular + 2);
-  return { plan, bonusPuzzleId, puzzles: set.puzzles };
+  return { plan, bonusPuzzleId, puzzles: set.puzzles, setId: set.id };
 }
 
 // Pause on a CORRECT screen after any winning solve. The solver's roundScore
@@ -1050,15 +1042,23 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  // Host picks difficulty + regular-round count up front; everything else is
-  // automatic (puzzles chosen from the matching set; phase transitions scripted).
-  socket.on('host:setDifficulty', ({ difficulty }, cb) => {
+  // Host picks which puzzle set to pull from + regular-round count up front;
+  // everything else is automatic (puzzles randomized out of the chosen set;
+  // phase transitions scripted). Passing setId=null restores the default
+  // "use whatever set is active at start time" behaviour.
+  socket.on('host:setStartSet', ({ setId }, cb) => {
     const room = getRoom(socket.data.room);
-    const d = String(difficulty || '').toLowerCase();
-    if (!DIFFICULTIES.includes(d)) return cb && cb({ ok: false, error: 'invalid_difficulty' });
-    room.difficulty = d;
+    if (setId == null || setId === '') {
+      room.startSetId = null;
+    } else {
+      const data = loadData();
+      if (!data.sets.some((s) => s.id === setId)) {
+        return cb && cb({ ok: false, error: 'unknown_set' });
+      }
+      room.startSetId = setId;
+    }
     broadcast(room);
-    cb && cb({ ok: true });
+    cb && cb({ ok: true, startSetId: room.startSetId });
   });
 
   socket.on('host:setRegularRounds', ({ regularRounds }, cb) => {
@@ -1071,19 +1071,32 @@ io.on('connection', (socket) => {
 
   // Build a scripted game: N regular rounds → 1 speed → 1 lightning (leader) →
   // winner's bonus round when the game ends. Puzzles are picked from the set
-  // whose name matches the chosen difficulty. Overrides any prior manual load.
-  socket.on('host:startGame', ({ difficulty, regularRounds } = {}, cb) => {
+  // whose id matches setId (or the active set if setId is omitted/null).
+  // Overrides any prior manual load.
+  socket.on('host:startGame', ({ setId, regularRounds } = {}, cb) => {
     const room = getRoom(socket.data.room);
-    if (difficulty && DIFFICULTIES.includes(String(difficulty).toLowerCase())) {
-      room.difficulty = String(difficulty).toLowerCase();
+    if (setId !== undefined) {
+      if (setId === null || setId === '') {
+        room.startSetId = null;
+      } else {
+        const data = loadData();
+        if (!data.sets.some((s) => s.id === setId)) {
+          return cb && cb({ ok: false, error: 'unknown_set' });
+        }
+        room.startSetId = setId;
+      }
     }
     if (regularRounds != null) {
       room.regularRounds = Math.min(10, Math.max(1, parseInt(regularRounds, 10) || DEFAULT_REGULAR_ROUNDS));
     }
-    const { plan, bonusPuzzleId, puzzles } = pickGamePuzzles(room.difficulty, room.regularRounds);
+    const picked = pickGamePuzzles(room.startSetId, room.regularRounds);
+    const { plan, bonusPuzzleId, puzzles } = picked;
     if (!plan.length) {
       return cb && cb({ ok: false, error: 'No puzzles in the selected set.' });
     }
+    // Remember which set actually supplied the puzzles (may have fallen back
+    // to the active set if the requested one was missing or empty).
+    room.startSetId = picked.setId;
     // Reset per-game state the same way resetGame does, but preserve joined
     // players so we don't boot people from their slots mid-start.
     room.players.forEach((pl) => { pl.roundScore = 0; pl.totalScore = 0; });

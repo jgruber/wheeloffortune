@@ -4,7 +4,7 @@
   const socket = WOF.connect('host', null, onState);
 
   const $numPlayers = document.getElementById('numPlayers');
-  const $difficulty = document.getElementById('difficulty');
+  const $puzzleSet = document.getElementById('puzzleSet');
   const $regularRounds = document.getElementById('regularRounds');
   const $startGame = document.getElementById('startGame');
   const $setupCard = document.getElementById('setupCard');
@@ -82,18 +82,18 @@
   $numPlayers.addEventListener('change', () => {
     socket.emit('host:setPlayers', { numPlayers: parseInt($numPlayers.value, 10) });
   });
-  $difficulty.addEventListener('change', () => {
-    socket.emit('host:setDifficulty', { difficulty: $difficulty.value });
+  $puzzleSet.addEventListener('change', () => {
+    socket.emit('host:setStartSet', { setId: $puzzleSet.value || null });
   });
   $regularRounds.addEventListener('change', () => {
     socket.emit('host:setRegularRounds', { regularRounds: parseInt($regularRounds.value, 10) });
   });
 
-  // The one-click start: picks puzzles by difficulty, builds the scripted
+  // The one-click start: picks puzzles from the chosen set, builds the scripted
   // sequence, kicks off round 1 automatically. No more per-puzzle selection.
   $startGame.addEventListener('click', () => {
     socket.emit('host:startGame', {
-      difficulty: $difficulty.value,
+      setId: $puzzleSet.value || null,
       regularRounds: parseInt($regularRounds.value, 10),
     }, (res) => {
       if (res && res.ok === false) {
@@ -101,6 +101,27 @@
       }
     });
   });
+
+  // Populate the puzzle-set dropdown from state.sets. Preserves the host's
+  // in-progress selection across state pushes.
+  function renderPuzzleSets(state) {
+    const sets = Array.isArray(state.sets) ? state.sets : [];
+    const desired = $puzzleSet.value || state.startSetId || null;
+    const want = sets.some((s) => s.id === desired) ? desired : null;
+    // Only rebuild if the option list actually changed.
+    const current = Array.from($puzzleSet.options).map((o) => o.value + '|' + o.textContent).join('\n');
+    const next = sets.map((s) => `${s.id}|${s.name} (${s.count})`).join('\n');
+    if (current !== next) {
+      $puzzleSet.innerHTML = '';
+      sets.forEach((s) => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = `${s.name} (${s.count})`;
+        $puzzleSet.appendChild(opt);
+      });
+    }
+    if (want && $puzzleSet.value !== want) $puzzleSet.value = want;
+  }
 
   $resetGame.addEventListener('click', async () => {
     const ok = await modalConfirm("Reset entire game (clears puzzle, scores, players' ready state)?",
@@ -278,7 +299,7 @@
   function onState(state) {
     renderLanMode(state.lanPeerMode || 'prefer');
     if (parseInt($numPlayers.value, 10) !== state.numPlayers) $numPlayers.value = state.numPlayers;
-    if (state.difficulty && $difficulty.value !== state.difficulty) $difficulty.value = state.difficulty;
+    renderPuzzleSets(state);
     if (state.regularRounds && parseInt($regularRounds.value, 10) !== state.regularRounds) {
       $regularRounds.value = state.regularRounds;
     }
